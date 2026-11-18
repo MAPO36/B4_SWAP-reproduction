@@ -39,6 +39,7 @@ import hashlib
 import inspect
 import json
 import os
+import re
 import time
 
 currentdir = os.path.dirname(os.path.abspath(inspect.getfile(inspect.currentframe())))
@@ -243,7 +244,7 @@ def main():
     train_cfg.runner.checkpoint = ckpt_iter
     log_root = os.path.join(LEGGED_GYM_ROOT_DIR, "logs", train_cfg.runner.experiment_name)
     ckpt_path = get_load_path(log_root, load_run=load_run, checkpoint=ckpt_iter)
-    model_iter = int(os.path.basename(ckpt_path).split("_")[-1].split(".")[0])
+    model_iter = int(re.search(r"model_(\d+)", os.path.basename(ckpt_path)).group(1))
     print("[CELL] loading model: %s (iter %d)" % (ckpt_path, model_iter), flush=True)
     ppo_runner, train_cfg = task_registry.make_wmp_runner(
         env=env, name=args.task, args=args, train_cfg=train_cfg
@@ -356,7 +357,7 @@ def main():
     for cause in rec_cause:
         causes[str(cause)] = causes.get(str(cause), 0) + 1
 
-    with open(os.path.join(out_dir, "trials.jsonl"), "w") as f:
+    with open(os.path.join(out_dir, "trials.jsonl"), "w", encoding="utf-8") as f:
         for eid in range(num_envs):
             f.write(json.dumps({"env_id": eid, "ep_len": int(rec_len[eid]),
                                 "success": bool(rec_cause[eid] == CAUSE_TIMEOUT),
@@ -419,7 +420,7 @@ def main():
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
-    with open(os.path.join(out_dir, "summary.json"), "w") as f:
+    with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2, ensure_ascii=False)
     print("[EVAL] label=%s condition=%s family=%s L%d %s trials=%d success=%d fail=%d success_rate=%.1f%%"
           % (label, condition, family, level, direction, trials_done, success, fail, success_rate), flush=True)

@@ -1,8 +1,8 @@
 # 交接状态（唯一状态源）
 
-更新时间：2026-11-18 10:50
-当前工作人员：**王**（2026-11-18 10:37 续接；R0-LHR 续训中，阶段 4 代码+单测已完成）
-当前阶段：**3 续训**（R0-LHR：从 model_9000 续训至 10000）→ **4**（R1 SymLoss 待 1k 冒烟）
+更新时间：2026-11-18 22:00
+当前工作人员：**王**（2026-11-18 21:46 起 R1 10k 训练中，见 §四）
+当前阶段：**4**（R1 SymLoss 10k 训练中；LHR/RHL 18 格评估改到 2026-11-19）
 
 ---
 
@@ -52,18 +52,20 @@
 
 ## 四、运行中训练登记（夜间/长训练）
 
-- **运行中训练：R0-LHR 续训**（run_id `s4-20261118-1037-resume`）
-  - 背景：11-17 09:24 watcher 自动开训，集成+1k 冒烟通过；11-17 11:42 起正式 10k，到 11-18 08:42 已存 `model_9000.pt`（约 90%）。11-18 09:51~09:53 因**重复启动** chain + 手动 10k 抢显存 OOM，原 10k 进程死亡（原 full.log 被覆盖）。
-  - 处置（用户确认方案 A）：停止重复训练，从 `model_9000.pt` **续训 1000 iter（9000→10000）**；脚本 `workSpace/tools/stage3/resume_r0_lhr.sh`。
-  - 命令核心：`RESUME=1 LOAD_RUN=R0_LHR LOAD_CKPT=9000 START_ITER=9000 MAX_ITERS=1000 MAX_ENVS=512 RUN_NAME=R0_LHR python train_lhr.py --task=go2_amp_lhr --headless --num_envs=512 --sim_device=cuda:0`
-  - 启动：2026-11-18 10:37:58（wrapper PID 见 `logs/resume.pid`）；预计完成 **2026-11-18 约 12:20**（约 1.7 h）
-  - 监控：`tail -f workSpace/runs/R0_LHR/logs/resume9000.log`；`nvidia-smi`
-  - 产物：`WMP/logs/go2_lhr_example/R0_LHR/model_10000.pt` → 自动复制到 `workSpace/runs/R0_LHR/seed0/model_10000.pt` + `.sha256` + `RESUME_INFO.txt`
-  - 原始 ckpt 备份：`model_9000_origin.pt`（10:37 复制，防止续训首次保存覆盖）
-  - 注意：①WMP 中途 ckpt 的 `iter` 字段恒为 0（计数器只在 `learn()` 结束时更新），续训用 `START_ITER=9000` 显式恢复；②续训日志的 `ETA:` 会显示负数（全局 iter 与相对步数不匹配的显示 bug），无实际影响；③`WMPRunner.load` 不加载世界模型优化器状态（`load_wm_optimizer=False`），报告里注明。
-- **待跑：R1 SymLoss 1k 冒烟（阶段 4）**——代码+单测已完成（见 §四之三）。已部署 `workSpace/tools/stage3/post_resume_pipeline.sh`：检测到 `seed0/model_10000.pt` 后**自动**启动 `run_r1_smoke.sh`（日志 `logs/r1_smoke.log`，约 2 h，完成后写 `R1_SMOKE_INFO.txt`）；也可手动执行：
-  `nohup bash workSpace/tools/stage3/run_r1_smoke.sh > workSpace/runs/R0_LHR/logs/r1_smoke_wrapper.log 2>&1 &`
-  **不要与续训同时跑**（显存不够）。
+- **运行中训练：R1 SymLoss 10k**（run_id `s4-20261118-2146-r1-10k`）
+  - 启动 2026-11-18 21:46:35；PID 见 `logs/r1_10k.pid`；预计完成 **2026-11-19 约 15:00**（约 17 h）
+  - 命令：`MAX_ITERS=10000 MAX_ENVS=512 SAVE_INTERVAL=500 RUN_NAME=R1 LAMBDA_SYM=0.05 SYM_BETA=0.0 python train_lhr.py --task=go2_amp_lhr_r1 --headless --num_envs=512 --sim_device=cuda:0`
+  - 监控：`tail -f workSpace/runs/R0_LHR/logs/r1_10k.log`
+  - ckpt：`WMP/logs/go2_lhr_example/R1/model_*.pt`（每 500 步）；最终 `model_10000.pt`
+  - 屏幕上已开终端实时显示该日志（关闭窗口不影响训练）
+- **已完成（2026-11-18）**
+  - R0-LHR 续训 PASS：`seed0/model_10000.pt`，sha256 `53b55ee9e6a5bfc3cb2437d020612774cc065f2c00893f70ce4120450e6789c2`；`RESUME_INFO.txt`
+  - R1 1k 冒烟 PASS：rc=0、nan=0、reward 10.81、ckpt `R1_smoke_model_1000.pt`（sha `2b93ecb8…`）；注意 sym error 0.44→0.87（1k 内上升，10k 后与 R0 对比）
+- **评估（推迟到 11-19）**
+  - 18 格 LHR/RHL 评估首次尝试失败：备份文件 `model_9000_origin.pt` 被当成最新 ckpt + `summary.json` 未指定 UTF-8 编码
+  - 已修复：备份移到 `runs/R0_LHR/backup/`；`eval_lhr.py` 用 `re` 解析 `model_(\d+)` 并给 `summary.json`/`trials.jsonl` 加 `encoding='utf-8'`
+  - 单格 200 次实测 PASS（R0-LHR box/L1/LHR 200/200，vram 683 MiB，41s~123s 视并发而定）
+  - 明天 GPU 空闲后：18 格（约 13~15 min）+ 6 段视频（约 15 min），R0、R1 各一套
 
 ## 四之二、会话暂停记录（2026-11-16 11:15）
 
@@ -85,7 +87,7 @@
 - R1 配置：`lambda_sym=0.05`、`sym_beta=0`（计划 0.01~0.1 起点；1k 冒烟看对称误差是否下降且 reward 不崩，再定 10k 用值）。
 - 待办：R1 1k 冒烟（resume 完成后）→ R1 10k（下一阶段）→ T3 18 格 LHR/RHL 评估（R0-LHR 完成后）。
 
-## 五、下一步（训练完成后）
+- 2026-11-18 晚更新：R0-LHR 续训完成（model_10000，sha 53b55e…）；R1 1k 冒烟 PASS；R1 10k 已启动（预计 11-19 ~15:00）；R0 基线评估 bug 已修并单格验证，正式 18 格评估改 11-19。\n## 五、下一步（训练完成后）
 
 1. 若训练链仍在跑：用 §四 的监控命令查看；**不要同时启动第二个 GPU 任务**。
 2. 训练完成后先确认：10k 完成、无 NaN、`model_10000.pt` 存在且 sha256 记录；`play`/评估能走三种 LHR 地形。
