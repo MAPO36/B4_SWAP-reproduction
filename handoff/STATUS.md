@@ -1,8 +1,8 @@
 # 交接状态（唯一状态源）
 
-更新时间：2026-11-16 11:15
-当前工作人员：**空**（王 2026-11-16 11:15 会话暂停；训练由后台 watcher 自动等待启动）
-当前阶段：**3**（T1b：R0-LHR 重训；T3：LHR/RHL 评估——训练**待 GPU 空闲后由 watcher 自动启动**，评估待训练完成）
+更新时间：2026-11-18 10:50
+当前工作人员：**王**（2026-11-18 10:37 续接；R0-LHR 续训中，阶段 4 代码+单测已完成）
+当前阶段：**3 续训**（R0-LHR：从 model_9000 续训至 10000）→ **4**（R1 SymLoss 待 1k 冒烟）
 
 ---
 
@@ -52,27 +52,18 @@
 
 ## 四、运行中训练登记（夜间/长训练）
 
-- run_id：`s4-20261116-r0lhr`（目录 `workSpace/runs/R0_LHR/`）
-- 状态：**已武装待启动（armed）**。共享 4090 被另一位同学的项目占用（`/home/ubuntu/桌面/WMP-master`，
-  其 `train.py --task go2_amp --run_name=go2_stair` 进程，GPU 约 19.9 GB），因此训练不能立即开始。
-  **显存守卫 watcher 已在后台运行**：每 60 s 检查 1 次，GPU **连续 3 次**空闲 ≥ 18000 MiB 时自动启动训练链；
-  它不会杀/不碰别人的进程，最多等 ~72 h。
-- watcher：`/tmp/wait_gpu_then_train.sh`，**PID 1018480**（2026-11-16 11:06 启动，见 `logs/watcher.pid`）；日志 `workSpace/runs/R0_LHR/logs/watcher.log`
-- 链式命令：`/tmp/run_r0_lhr_chain.sh`（自动执行以下 3 步，任一步失败即中止并写日志）
-  1. 集成冒烟：32 env × 20 iter（验证 `go2_amp_lhr` + LHR 地形 + `train_lhr.py` 全链路）
-  2. 1k 冒烟：512 env × 1000 iter（稳定性门槛：退出码 0、无 NaN、ckpt 存在）
-  3. **R0-LHR 正式 10k**：512 env × 10000 iter，约 22~24 h，从零训练（不加载 R0-pilot）
-- 预计完成：**GPU 空闲后** 约 5 min + 2.2 h + 22~24 h（若对方长跑，则整体顺延）
-- 监控命令：
-  - `tail -f /home/ubuntu/B4_2025/SWAP/workSpace/runs/R0_LHR/logs/watcher.log`
-  - `tail -f /home/ubuntu/B4_2025/SWAP/workSpace/runs/R0_LHR/logs/chain.log`
-  - `nvidia-smi`；显存采样 `workSpace/runs/R0_LHR/logs/vram.csv`
-- 日志/ckpt 路径：`R0_LHR/logs/{integration,smoke,full}.log`；
-  ckpt 在 `WMP/logs/go2_lhr_example/{R0_LHR_integration,R0_LHR_smoke,R0_LHR}/`，
-  训练完成后自动复制最终权重到 `workSpace/runs/R0_LHR/seed0/model_10000.pt`（附 sha256）
-- 训练地形证据（训练启动时自动生成）：`workSpace/runs/R0_LHR/terrain_check/`（高度场 PNG/npz + LHR 方向 JSON）
-- 风险：与另一位同学的 GPU 任务并发导致 OOM（训练内已设显存守卫：每阶段开跑前要求空闲 ≥17 GB，
-  最多等 30 min，不够则中止）；若中止，见 `logs/*.log` 与最近 ckpt 再决定续训/重跑。
+- **运行中训练：R0-LHR 续训**（run_id `s4-20261118-1037-resume`）
+  - 背景：11-17 09:24 watcher 自动开训，集成+1k 冒烟通过；11-17 11:42 起正式 10k，到 11-18 08:42 已存 `model_9000.pt`（约 90%）。11-18 09:51~09:53 因**重复启动** chain + 手动 10k 抢显存 OOM，原 10k 进程死亡（原 full.log 被覆盖）。
+  - 处置（用户确认方案 A）：停止重复训练，从 `model_9000.pt` **续训 1000 iter（9000→10000）**；脚本 `workSpace/tools/stage3/resume_r0_lhr.sh`。
+  - 命令核心：`RESUME=1 LOAD_RUN=R0_LHR LOAD_CKPT=9000 START_ITER=9000 MAX_ITERS=1000 MAX_ENVS=512 RUN_NAME=R0_LHR python train_lhr.py --task=go2_amp_lhr --headless --num_envs=512 --sim_device=cuda:0`
+  - 启动：2026-11-18 10:37:58（wrapper PID 见 `logs/resume.pid`）；预计完成 **2026-11-18 约 12:20**（约 1.7 h）
+  - 监控：`tail -f workSpace/runs/R0_LHR/logs/resume9000.log`；`nvidia-smi`
+  - 产物：`WMP/logs/go2_lhr_example/R0_LHR/model_10000.pt` → 自动复制到 `workSpace/runs/R0_LHR/seed0/model_10000.pt` + `.sha256` + `RESUME_INFO.txt`
+  - 原始 ckpt 备份：`model_9000_origin.pt`（10:37 复制，防止续训首次保存覆盖）
+  - 注意：①WMP 中途 ckpt 的 `iter` 字段恒为 0（计数器只在 `learn()` 结束时更新），续训用 `START_ITER=9000` 显式恢复；②续训日志的 `ETA:` 会显示负数（全局 iter 与相对步数不匹配的显示 bug），无实际影响；③`WMPRunner.load` 不加载世界模型优化器状态（`load_wm_optimizer=False`），报告里注明。
+- **待跑：R1 SymLoss 1k 冒烟（阶段 4）**——代码+单测已完成（见 §四之三）。已部署 `workSpace/tools/stage3/post_resume_pipeline.sh`：检测到 `seed0/model_10000.pt` 后**自动**启动 `run_r1_smoke.sh`（日志 `logs/r1_smoke.log`，约 2 h，完成后写 `R1_SMOKE_INFO.txt`）；也可手动执行：
+  `nohup bash workSpace/tools/stage3/run_r1_smoke.sh > workSpace/runs/R0_LHR/logs/r1_smoke_wrapper.log 2>&1 &`
+  **不要与续训同时跑**（显存不够）。
 
 ## 四之二、会话暂停记录（2026-11-16 11:15）
 
@@ -80,6 +71,19 @@
 - **后台 watcher 仍在运行**（PID 见 `workSpace/runs/R0_LHR/logs/watcher.pid`）：GPU 连续 3 次空闲 ≥18 GB 时会自动启动链式训练（集成→1k→10k R0-LHR）。训练由它自动开始，不需要人工守着。
 - 下次开工顺序：①看 `workSpace/runs/R0_LHR/logs/watcher.log` 与 `chain.log`、`full.log`；②训练完成后跑 `bash workSpace/tools/stage3/run_lhr_eval_matrix.sh`（18 格 LHR/RHL + 6 视频 + 聚合/图）；③填阶段3 报告与 `Materials/SE/`，更新 STATUS/logs，git 提交（署名 王，2026-11-16）。
 - 未做：训练监控、LHR/RHL 评估、报告/Materials、U 盘备份（本轮未做）。
+
+## 四之三、2026-11-18 事件与阶段 4 进展
+
+- 事件：11-18 09:51~09:53 重复启动训练（chain + 手动 10k）导致 OOM，11-17 起跑到 `model_9000.pt` 的 10k 进程死亡；已按用户确认的**方案 A** 从 `model_9000.pt` 续训 1000 步（见 §四）。
+- 阶段 4（R1 SymLoss）代码（已提交，overlay 为准）：
+  - `rsl_rl/utils/symmetry.py`：观测/历史/动作/高度图镜像规则（Go2 关节置换 `[3,4,5,0,1,2,9,10,11,6,7,8]` + hip 取负）、`symloss_actor`、`sym_error_actor`。
+  - `rsl_rl/algorithms/amp_ppo.py`：`L_sym = lambda_sym * mean((mu(F(o),h) - F_a(mu(o,h)))^2)`，`h` 固定且不镜像（plan 口径）；可选 `sym_beta` 价值项（默认 0）；新增参数 `symloss_enabled/lambda_sym/sym_beta`。
+  - `rsl_rl/runners/wmp_runner.py`：训练日志打印 `SymLoss` / `Sym error`，TensorBoard 记录 `Loss/sym*`。
+  - `legged_gym/envs/go2/go2_amp_lhr_r1_config.py` + 注册 `go2_amp_lhr_r1`（R1：同 LHR 地形/同网络，仅 loss 变）。
+  - `train_lhr.py`：支持 `LAMBDA_SYM` / `SYM_BETA` 覆盖（1k 冒烟调参用）。
+- 单测：`workSpace/tools/stage3/test_symloss.py`，**24 项全部 PASS**（F(F)=x、各分量镜像符号、关节置换+hip 取负、高度图 y 翻转、对称≈0/不对称>0、梯度回到 actor）。
+- R1 配置：`lambda_sym=0.05`、`sym_beta=0`（计划 0.01~0.1 起点；1k 冒烟看对称误差是否下降且 reward 不崩，再定 10k 用值）。
+- 待办：R1 1k 冒烟（resume 完成后）→ R1 10k（下一阶段）→ T3 18 格 LHR/RHL 评估（R0-LHR 完成后）。
 
 ## 五、下一步（训练完成后）
 

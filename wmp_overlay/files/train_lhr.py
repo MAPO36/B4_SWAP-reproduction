@@ -61,6 +61,13 @@ SAVE_INTERVAL = int(
 )
 LHR_TILT_DEG = float(os.environ.get("LHR_TILT_DEG", "10.0"))
 REPORT_DIR = os.environ.get("TERRAIN_REPORT_DIR", "/tmp/lhr_terrain_report")
+RESUME = int(os.environ.get("RESUME", "0"))
+LOAD_RUN = os.environ.get("LOAD_RUN", RUN_NAME)
+LOAD_CKPT = int(os.environ.get("LOAD_CKPT", "-1"))
+# NOTE: WMPRunner.save() stores `iter=self.current_learning_iteration`, but that counter is
+# only advanced at the END of learn(); every mid-run checkpoint therefore contains iter=0.
+# For a resume we must restore the true iteration count explicitly (START_ITER).
+START_ITER = int(os.environ.get("START_ITER", "0" if LOAD_CKPT < 0 else str(LOAD_CKPT)))
 
 
 def _vram_snapshot():
@@ -112,6 +119,18 @@ def main():
     train_cfg.runner.max_iterations = MAX_ITERS
     train_cfg.runner.save_interval = SAVE_INTERVAL
 
+    # stage 4 (R1 SymLoss): optional overrides for step-4 tuning
+    if os.environ.get("LAMBDA_SYM") is not None:
+        train_cfg.algorithm.lambda_sym = float(os.environ["LAMBDA_SYM"])
+    if os.environ.get("SYM_BETA") is not None:
+        train_cfg.algorithm.sym_beta = float(os.environ["SYM_BETA"])
+    if getattr(train_cfg.algorithm, "symloss_enabled", False):
+        print(
+            "[train_lhr] SymLoss enabled: lambda_sym=%.4f sym_beta=%.4f"
+            % (train_cfg.algorithm.lambda_sym, train_cfg.algorithm.sym_beta),
+            flush=True,
+        )
+
     # ---- stage 3: patch the terrain generator BEFORE the env is created -----------------
     LHRTerrain.LHR_TILT_DEG = LHR_TILT_DEG
     LHRTerrain.MIRROR = False
@@ -149,12 +168,32 @@ def main():
         flush=True,
     )
 
+    if RESUME:
+        train_cfg.runner.resume = True
+        train_cfg.runner.load_run = LOAD_RUN
+        train_cfg.runner.checkpoint = LOAD_CKPT
+        print(
+            "[train_lhr] RESUME enabled: load_run=%s checkpoint=%s" % (LOAD_RUN, LOAD_CKPT),
+            flush=True,
+        )
     runner, train_cfg = task_registry.make_wmp_runner(
         env=env, name=args.task, args=args, train_cfg=train_cfg
     )
-    print("[train_lhr] runner created; learning %d iterations from scratch" % MAX_ITERS, flush=True)
+    if RESUME:
+        # ckpt 'iter' is stale (see note above); restore the true iteration count
+        runner.current_learning_iteration = int(START_ITER)
+    start_iter = int(getattr(runner, "current_learning_iteration", 0))
+    print(
+        "[train_lhr] runner created; starting iteration %d, learning %d more iterations%s"
+        % (start_iter, MAX_ITERS, " (resumed)" if RESUME else " from scratch"),
+        flush=True,
+    )
     runner.learn(num_learning_iterations=MAX_ITERS, init_at_random_ep_len=True)
-    print("[train_lhr] PASS: %d iterations completed (run=%s)" % (MAX_ITERS, RUN_NAME), flush=True)
+    print(
+        "[train_lhr] PASS: %d iterations completed (run=%s, start_iter=%d)"
+        % (MAX_ITERS, RUN_NAME, start_iter),
+        flush=True,
+    )
 
 
 if __name__ == "__main__":
