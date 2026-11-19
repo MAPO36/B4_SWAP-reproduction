@@ -1,15 +1,13 @@
 #!/usr/bin/env python
 """Compare R0-LHR vs R1 (SymLoss) 18-cell LHR/RHL evaluations (T3 + T6 evidence).
 
-Inputs (produced by run_eval_cells_only.sh):
-  <run>/eval_r0_lhr_summary/{metrics.csv,lhr_rhl_pairs.csv,checks.json}
-  <run>/eval_r1_summary/{...}
-
-Outputs:
-  <run>/compare_R0_R1.md   human-readable comparison + T6 acceptance check
-  <run>/compare_R0_R1.csv  per family/level table
-  <run>/compare_R0_R1.json full numbers
+Inputs: per-condition aggregate dirs produced by run_eval_cells_only.sh
+  <r0>/eval_r0_lhr_summary/{metrics.csv,lhr_rhl_pairs.csv,checks.json}
+  <r1>/eval_r1_summary/{...}
+Outputs (in --out-dir, typically workSpace/runs/T6):
+  compare_R0_R1.md / compare_R0_R1.csv / compare_R0_R1.json
 """
+import argparse
 import csv
 import json
 import os
@@ -23,11 +21,10 @@ def read_csv(p):
         return list(csv.DictReader(f))
 
 
-def load(tag_root):
-    metrics = read_csv(os.path.join(tag_root, "metrics.csv"))
-    pairs = read_csv(os.path.join(tag_root, "lhr_rhl_pairs.csv"))
-    checks = json.load(open(os.path.join(tag_root, "checks.json"), encoding="utf-8"))
-    return metrics, pairs, checks
+def load(d):
+    return (read_csv(os.path.join(d, "metrics.csv")),
+            read_csv(os.path.join(d, "lhr_rhl_pairs.csv")),
+            json.load(open(os.path.join(d, "checks.json"), encoding="utf-8")))
 
 
 def fnum(x):
@@ -38,16 +35,15 @@ def fnum(x):
 
 
 def main():
-    import argparse
-
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run-dir", default="/home/ubuntu/B4_2025/SWAP/workSpace/runs/R0_LHR")
+    ap.add_argument("--r0-dir", default="/home/ubuntu/B4_2025/SWAP/workSpace/runs/R0_LHR/eval_r0_lhr_summary")
+    ap.add_argument("--r1-dir", default="/home/ubuntu/B4_2025/SWAP/workSpace/runs/R1/eval_r1_summary")
+    ap.add_argument("--out-dir", default="/home/ubuntu/B4_2025/SWAP/workSpace/runs/T6")
     args = ap.parse_args()
-    run = args.run_dir
-    r0_dir = os.path.join(run, "eval_r0_lhr_summary")
-    r1_dir = os.path.join(run, "eval_r1_summary")
-    r0m, r0p, r0c = load(r0_dir)
-    r1m, r1p, r1c = load(r1_dir)
+    out = args.out_dir
+    os.makedirs(out, exist_ok=True)
+    r0m, r0p, r0c = load(args.r0_dir)
+    r1m, r1p, r1c = load(args.r1_dir)
 
     def key(row):
         return (row["family"], int(row["level"]), row["direction"])
@@ -79,7 +75,7 @@ def main():
                 "r0_sym_err": round(sum(sym0) / len(sym0), 4) if sym0 else None,
                 "r1_sym_err": round(sum(sym1) / len(sym1), 4) if sym1 else None,
             })
-    with open(os.path.join(run, "compare_R0_R1.csv"), "w", newline="", encoding="utf-8") as f:
+    with open(os.path.join(out, "compare_R0_R1.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
@@ -103,44 +99,44 @@ def main():
     }
     t6_ok = (overall["r1_sym_err_mean"] is not None and overall["r0_sym_err_mean"] is not None
              and overall["r1_sym_err_mean"] < overall["r0_sym_err_mean"])
-    result = {"overall": overall, "t6_sym_error_reduced": bool(t6_ok), "rows": rows}
-    with open(os.path.join(run, "compare_R0_R1.json"), "w", encoding="utf-8") as f:
-        json.dump(result, f, indent=2, ensure_ascii=False)
+    with open(os.path.join(out, "compare_R0_R1.json"), "w", encoding="utf-8") as f:
+        json.dump({"overall": overall, "t6_sym_error_reduced": bool(t6_ok), "rows": rows},
+                  f, indent=2, ensure_ascii=False)
 
     def md(rows, cols):
-        out = ["| " + " | ".join(cols) + " |", "|" + "|".join(["---"] * len(cols)) + "|"]
+        o = ["| " + " | ".join(cols) + " |", "|" + "|".join(["---"] * len(cols)) + "|"]
         for r in rows:
-            out.append("| " + " | ".join(str(r.get(c, "")) for c in cols) + " |")
-        return "\n".join(out)
+            o.append("| " + " | ".join(str(r.get(c, "")) for c in cols) + " |")
+        return "\n".join(o)
 
     lines = ["# R0-LHR vs R1 (SymLoss): 18-cell LHR/RHL evaluation", "",
-             "- run dir: `%s`" % run,
-             "- trials: 200 per cell; cells: 3 families x 3 levels x 2 directions",
-             "- eval code: `eval_lhr.py` (patched: checkpoint regex + UTF-8 + symmetric-error probing)",
+             "- R0 eval dir: `%s`" % args.r0_dir,
+             "- R1 eval dir: `%s`" % args.r1_dir,
+             "- trials: 200 per cell; 3 families x 3 levels x 2 directions; 6-item annotation",
              "",
              "## T6 acceptance (symmetric error, h fixed / not mirrored)",
              "- R0-LHR mean symmetric error: %s" % overall["r0_sym_err_mean"],
              "- R1 mean symmetric error: %s" % overall["r1_sym_err_mean"],
              "- **R1 < R0: %s**" % ("YES" if t6_ok else "NO"),
              "",
-             "## Overall success (LHR in-distribution / RHL mirror)",
+             "## Overall success",
              "- R0-LHR: LHR %s%% / RHL %s%% / gap %s pp" % (
                  overall["r0_lhr_mean_pct"], overall["r0_rhl_mean_pct"], overall["r0_gap_mean_pp"]),
              "- R1     : LHR %s%% / RHL %s%% / gap %s pp" % (
                  overall["r1_lhr_mean_pct"], overall["r1_rhl_mean_pct"], overall["r1_gap_mean_pp"]),
-             "- checks pass: R0=%s R1=%s (cells %d/%d)" % (
+             "- checks: R0=%s R1=%s (cells %d/%d)" % (
                  overall["r0_checks_pass"], overall["r1_checks_pass"],
                  overall["r0_cells"], overall["r1_cells"]),
              "",
-             "## Per-cell comparison",
+             "## Per-cell",
              md(rows, ["family", "level", "r0_lhr_pct", "r0_rhl_pct", "r0_gap_pp",
                        "r1_lhr_pct", "r1_rhl_pct", "r1_gap_pp", "gap_change_pp",
                        "r0_sym_err", "r1_sym_err"]),
              ""]
-    with open(os.path.join(run, "compare_R0_R1.md"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out, "compare_R0_R1.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("[compare] R0 cells=%d R1 cells=%d" % (len(r0m), len(r1m)))
-    print("[compare] sym_err R0=%s R1=%s  T6_reduced=%s" % (
+    print("[compare] sym_err R0=%s R1=%s T6_reduced=%s" % (
         overall["r0_sym_err_mean"], overall["r1_sym_err_mean"], t6_ok))
     print("[compare] overall:", json.dumps(overall, ensure_ascii=False))
 

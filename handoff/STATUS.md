@@ -88,6 +88,7 @@
 - 待办：R1 1k 冒烟（resume 完成后）→ R1 10k（下一阶段）→ T3 18 格 LHR/RHL 评估（R0-LHR 完成后）。
 
 - 2026-11-18 晚更新：R0-LHR 续训完成（model_10000，sha 53b55e…）；R1 1k 冒烟 PASS；R1 10k 已启动（预计 11-19 ~15:00）；R0 基线评估 bug 已修并单格验证，正式 18 格评估改 11-19。\n- 2026-11-19 18:20 T6 流水线已布置：等待 R1 10k 结束后自动执行 R0/R1 各 18 格 LHR/RHL 评估（MEASURE_SYM 记录对称误差）+ 12 段视频/GIF + 对比图 + Materials/SE/T6 打包（README/报告/manifest/SHA256SUMS）+ STATUS/logs 更新与提交。脚本：`workSpace/tools/stage3/run_t6_pipeline.sh`。
+- 2026-11-19 18:25 目录分离：**R1 独立到 `workSpace/runs/R1/`**（ckpt/logs/eval/videos），跨条件对比与材料构建放 **`workSpace/runs/T6/`**；R0 目录只保留 R0 产物。T6 流水线已按新目录重挂（自动等待 R1 10k → 两套 18 格评估 + 12 视频 + Materials/SE/T6 + 提交）。
 ## 五、下一步（训练完成后）
 
 1. 若训练链仍在跑：用 §四 的监控命令查看；**不要同时启动第二个 GPU 任务**。
