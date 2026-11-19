@@ -54,6 +54,8 @@ from legged_gym.utils import get_args, task_registry  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
+from rsl_rl.utils.symmetry import mirror_actions, mirror_history, mirror_obs  # noqa: E402
+
 # [wave, slope, stairs_down, stairs_up, discrete, gap, pit/climb, tilt, crawl, rough_flat]
 FAMILY_PROPS = {
     "box": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0],    # climb = raised platforms
@@ -145,6 +147,8 @@ def main():
     camera_mode = _env_str("CAMERA_MODE", "follow")
     camera_env_idx = _env_int("CAMERA_ENV_IDX", 0)
     lhr_tilt_deg = float(_env_str("LHR_TILT_DEG", "10.0"))
+    measure_sym = _env_flag("MEASURE_SYM", False)
+    sym_every = max(1, _env_int("SYM_EVERY", 50))
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out_dir = _env_str(
@@ -290,6 +294,8 @@ def main():
     print("[CELL] evaluation start: step_limit=%d" % step_limit, flush=True)
 
     infos = None
+    sym_err_sum = 0.0
+    sym_err_n = 0
     i = 0
     for i in range(step_limit):
         with torch.no_grad():
@@ -302,6 +308,22 @@ def main():
                 wm_is_first[:] = 0
             history = trajectory_history.flatten(1).to(env.device)
             actions = policy(obs.detach(), history.detach(), wm_feature.detach())
+
+            # T6 acceptance: || mu(F(o), h) - F_a(mu(o, h)) || with h fixed (not mirrored)
+            if measure_sym and (i % sym_every == 0):
+                ac = ppo_runner.alg.actor_critic
+                obs_now = obs.detach()
+                obs_m = mirror_obs(obs_now)
+                hist_m = mirror_history(history.detach())
+                wm_lat = ac.wm_feature_encoder(wm_feature.detach())
+                latent = ac.history_encoder(history.detach())
+                latent_m = ac.history_encoder(hist_m)
+                lo = ac.privileged_dim + 6
+                hi = ac.privileged_dim + 9
+                mu = ac.actor(torch.concat((latent, obs_now[:, lo:hi], wm_lat), dim=-1))
+                mu_m = ac.actor(torch.concat((latent_m, obs_m[:, lo:hi], wm_lat), dim=-1))
+                sym_err_sum += float((mu_m - mirror_actions(mu)).norm(dim=-1).mean())
+                sym_err_n += 1
 
         _ep_len_before = env.episode_length_buf.clone()
         obs, _, rews, dones, infos, reset_env_ids, _ = env.step(actions.detach())
@@ -400,6 +422,9 @@ def main():
         "mean_ep_len": round(float(np.mean(rec_len)), 2),
         "median_ep_len": float(np.median(rec_len)),
         "cause_counts": causes,
+        "mean_sym_error": round(sym_err_sum / sym_err_n, 4) if sym_err_n else None,
+        "sym_error_samples": sym_err_n,
+        "measure_sym": bool(measure_sym),
         "command": {"lin_vel_x": 0.6, "lin_vel_y": 0.0, "ang_vel_yaw": 0.0},
         "task": args.task,
         "load_experiment": load_experiment,

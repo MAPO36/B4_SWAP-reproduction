@@ -11,6 +11,8 @@ LOAD_RUN=${LOAD_RUN:-R0_LHR}
 LOAD_EXPERIMENT=${LOAD_EXPERIMENT:-go2_lhr_example}
 CKPT_ITER=${CKPT_ITER:--1}
 TRIALS=${TRIALS:-200}
+MEASURE_SYM=${MEASURE_SYM:-1}
+SYM_EVERY=${SYM_EVERY:-50}
 EVAL_DIR=${EVAL_DIR:-$RUN/eval}
 TAG=${TAG:-r0_lhr}
 LOGF=$LOG/eval_${TAG}.log
@@ -36,7 +38,7 @@ for fam in box stair gap; do
       out="$EVAL_DIR/$label"
       mkdir -p "$out"
       t0=$(date +%s)
-      FAMILY="$fam" LEVEL="$lvl" DIRECTION="$dir" TRIALS="$TRIALS" TERRAIN_SEED=1 \
+      FAMILY="$fam" LEVEL="$lvl" DIRECTION="$dir" TRIALS="$TRIALS" TERRAIN_SEED=1 MEASURE_SYM="$MEASURE_SYM" SYM_EVERY="$SYM_EVERY" \
         CONDITION="$CONDITION" LOAD_EXPERIMENT="$LOAD_EXPERIMENT" LOAD_RUN="$LOAD_RUN" \
         CKPT_ITER="$CKPT_ITER" LHR_TILT_DEG=10.0 OUT_DIR="$out" RUN_LABEL="$label" \
         python legged_gym/scripts/eval_lhr.py --task=go2_amp_lhr --headless --sim_device=cuda:0 \

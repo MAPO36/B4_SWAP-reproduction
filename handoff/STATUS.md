@@ -87,7 +87,8 @@
 - R1 配置：`lambda_sym=0.05`、`sym_beta=0`（计划 0.01~0.1 起点；1k 冒烟看对称误差是否下降且 reward 不崩，再定 10k 用值）。
 - 待办：R1 1k 冒烟（resume 完成后）→ R1 10k（下一阶段）→ T3 18 格 LHR/RHL 评估（R0-LHR 完成后）。
 
-- 2026-11-18 晚更新：R0-LHR 续训完成（model_10000，sha 53b55e…）；R1 1k 冒烟 PASS；R1 10k 已启动（预计 11-19 ~15:00）；R0 基线评估 bug 已修并单格验证，正式 18 格评估改 11-19。\n## 五、下一步（训练完成后）
+- 2026-11-18 晚更新：R0-LHR 续训完成（model_10000，sha 53b55e…）；R1 1k 冒烟 PASS；R1 10k 已启动（预计 11-19 ~15:00）；R0 基线评估 bug 已修并单格验证，正式 18 格评估改 11-19。\n- 2026-11-19 18:20 T6 流水线已布置：等待 R1 10k 结束后自动执行 R0/R1 各 18 格 LHR/RHL 评估（MEASURE_SYM 记录对称误差）+ 12 段视频/GIF + 对比图 + Materials/SE/T6 打包（README/报告/manifest/SHA256SUMS）+ STATUS/logs 更新与提交。脚本：`workSpace/tools/stage3/run_t6_pipeline.sh`。
+## 五、下一步（训练完成后）
 
 1. 若训练链仍在跑：用 §四 的监控命令查看；**不要同时启动第二个 GPU 任务**。
 2. 训练完成后先确认：10k 完成、无 NaN、`model_10000.pt` 存在且 sha256 记录；`play`/评估能走三种 LHR 地形。
