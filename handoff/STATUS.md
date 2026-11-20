@@ -87,13 +87,14 @@
 - R1 配置：`lambda_sym=0.05`、`sym_beta=0`（计划 0.01~0.1 起点；1k 冒烟看对称误差是否下降且 reward 不崩，再定 10k 用值）。
 - 待办：R1 1k 冒烟（resume 完成后）→ R1 10k（下一阶段）→ T3 18 格 LHR/RHL 评估（R0-LHR 完成后）。
 
-- 2026-11-18 晚更新：R0-LHR 续训完成（model_10000，sha 53b55e…）；R1 1k 冒烟 PASS；R1 10k 已启动（预计 11-19 ~15:00）；R0 基线评估 bug 已修并单格验证，正式 18 格评估改 11-19。\n- 2026-11-19 18:20 T6 流水线已布置：等待 R1 10k 结束后自动执行 R0/R1 各 18 格 LHR/RHL 评估（MEASURE_SYM 记录对称误差）+ 12 段视频/GIF + 对比图 + Materials/SE/T6 打包（README/报告/manifest/SHA256SUMS）+ STATUS/logs 更新与提交。脚本：`workSpace/tools/stage3/run_t6_pipeline.sh`。
-- 2026-11-19 18:25 目录分离：**R1 独立到 `workSpace/runs/R1/`**（ckpt/logs/eval/videos），跨条件对比与材料构建放 **`workSpace/runs/T6/`**；R0 目录只保留 R0 产物。T6 流水线已按新目录重挂（自动等待 R1 10k → 两套 18 格评估 + 12 视频 + Materials/SE/T6 + 提交）。
-- 2026-11-19 T6 完成（11-20 验收补跑对比/材料）：R0-LHR 18 格、R1 18 格 LHR/RHL 评估（200 次/格、6 项标注、对称误差）、12 段视频/GIF、对比图与 Materials/SE/T6 材料包。
-  - R0 运行目录：`workSpace/runs/R0_LHR/`；R1 运行目录：`workSpace/runs/R1/`；对比/材料构建：`workSpace/runs/T6/`；材料包：`/home/ubuntu/B4_2025/Materials/SE/T6/`。
+- 2026-11-18 晚更新：R0-LHR 续训完成（model_10000，sha 53b55e…）；R1 1k 冒烟 PASS；R1 10k 已启动（预计 11-19 ~15:00）；R0 基线评估 bug 已修并单格验证，正式 18 格评估改 11-19。\n- 2026-11-19 18:20 T6 流水线已布置：等待 R1 10k 结束后自动执行 R0/R1 各 18 格 LHR/RHL 评估（MEASURE_SYM 记录对称误差）+ 12 段视频/GIF + 对比图 + Materials/SWAP-lite/T6 打包（README/报告/manifest/SHA256SUMS）+ STATUS/logs 更新与提交。脚本：`workSpace/tools/stage3/run_t6_pipeline.sh`。
+- 2026-11-19 18:25 目录分离：**R1 独立到 `workSpace/runs/R1/`**（ckpt/logs/eval/videos），跨条件对比与材料构建放 **`workSpace/runs/T6/`**；R0 目录只保留 R0 产物。T6 流水线已按新目录重挂（自动等待 R1 10k → 两套 18 格评估 + 12 视频 + Materials/SWAP-lite/T6 + 提交）。
+- 2026-11-19 T6 完成（11-20 验收补跑对比/材料）：R0-LHR 18 格、R1 18 格 LHR/RHL 评估（200 次/格、6 项标注、对称误差）、12 段视频/GIF、对比图与 Materials/SWAP-lite/T6 材料包。
+  - R0 运行目录：`workSpace/runs/R0_LHR/`；R1 运行目录：`workSpace/runs/R1/`；对比/材料构建：`workSpace/runs/T6/`；材料包：`/home/ubuntu/B4_2025/Materials/SWAP-lite/T6/`。
   - 总体：R0 LHR 72.22% / RHL 52.11% / gap 20.11 pp；R1 LHR 78.89% / RHL 58.61% / gap 20.28 pp；对称误差 R0 2.3300 → R1 0.7400（T6 验收 R1<R0：YES）。
 - T6 验收细节（2026-11-20）：对称误差 R0 2.33 → R1 0.74（−68%，**通过**）；镜像 gap 整体 20.11 → 20.28 pp（+0.17 pp，**未降低**）。分地形：`stair` 36.0→5.0 pp（大幅改善）、`gap` 6.0→6.2 pp（持平）、`box` 18.3→49.7 pp（R1 的 RHL 从 80.2% 掉到 44.8%，退化明显，需在 T7/报告中分析）。R1 绝对成功率 LHR 78.89% / RHL 58.61%，均高于 R0（72.22% / 52.11%）。
-- 2026-11-20 18:50 T6 报告已补充：§3.3 对称误差口径（动作空间局部一致性，h 固定不镜像）与成功率镜像 gap 的区别（box/stair/gap × LHR/RHL 分列：对称误差三个地形都降；成功率 gap 仅 stair 改善）；§3.4 box 退化分析（L3 RHL 仅 17.5%，160/200 fail_flipped；L2 RHL 重跑 52.0% vs 原 55.0%、R0 82.0% vs 83.0% → 真实可复现）；§3.5 T6 验收（对称误差通过、gap 未整体改善）。材料：`Materials/SE/T6/T6_report.md`、`T6_box_analysis.md`、`figures/fig_compare_sym_error.png`。
+- 2026-11-20 18:50 T6 报告已补充：§3.3 对称误差口径（动作空间局部一致性，h 固定不镜像）与成功率镜像 gap 的区别（box/stair/gap × LHR/RHL 分列：对称误差三个地形都降；成功率 gap 仅 stair 改善）；§3.4 box 退化分析（L3 RHL 仅 17.5%，160/200 fail_flipped；L2 RHL 重跑 52.0% vs 原 55.0%、R0 82.0% vs 83.0% → 真实可复现）；§3.5 T6 验收（对称误差通过、gap 未整体改善）。材料：`Materials/SWAP-lite/T6/T6_report.md`、`T6_box_analysis.md`、`figures/fig_compare_sym_error.png`。
+- 2026-11-20 19:10 材料目录修正：T6 从 `Materials/SE/T6` 移到 `Materials/SWAP-lite/T6`（`Materials/SE/` 是上一位同学的材料区，不再混放）；备份将包含整个 `Materials/SE/` + 我们的 `Materials/SWAP-lite/T6/`。
 ## 五、下一步（训练完成后）
 
 1. 若训练链仍在跑：用 §四 的监控命令查看；**不要同时启动第二个 GPU 任务**。

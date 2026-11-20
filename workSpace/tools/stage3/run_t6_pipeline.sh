@@ -2,7 +2,7 @@
 # T6 pipeline (separate run dirs):
 #   R0-LHR/  -> R0 only        R1/ -> R1 only        T6/ -> comparison + package build
 # Waits for R1 10k, moves R1 artifacts out of R0 dir, runs both 18-cell evals + videos,
-# aggregates, compares, packages Materials/SE/T6, updates STATUS/logs and commits.
+# aggregates, compares, packages Materials/SWAP-lite/T6, updates STATUS/logs and commits.
 set -uo pipefail
 SWAP=/home/ubuntu/B4_2025/SWAP
 WMP=$SWAP/WMP
@@ -96,14 +96,14 @@ python "$TOOLS/make_compare_figure.py" --run-dir "$T6" >> "$T6LOG" 2>&1 || note 
   echo "r1_summary: $R1/eval_r1_summary"
   echo "compare_md: $T6/compare_R0_R1.md"
   echo "videos: $R0/videos + $R1/videos"
-  echo "materials: /home/ubuntu/B4_2025/Materials/SE/T6"
+  echo "materials: /home/ubuntu/B4_2025/Materials/SWAP-lite/T6"
 } > "$STATUS"
 cat "$STATUS" | tee -a "$T6LOG"
 
 note "=== materials package ==="
 if [ -f "$T6/compare_R0_R1.json" ]; then
   python "$TOOLS/package_t6.py" --r0-dir "$R0" --r1-dir "$R1" --stage-dir "$T6" \
-    --materials /home/ubuntu/B4_2025/Materials/SE/T6 >> "$T6LOG" 2>&1
+    --materials /home/ubuntu/B4_2025/Materials/SWAP-lite/T6 >> "$T6LOG" 2>&1
   PKG=$?; note "package rc=$PKG"
   bash "$TOOLS/finalize_t6.sh" >> "$T6LOG" 2>&1
   note "finalize rc=$?"

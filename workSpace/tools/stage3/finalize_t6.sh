@@ -27,9 +27,9 @@ t = re.sub(r"^当前工作人员：.*$",
 t = re.sub(r"^当前阶段：.*$", "当前阶段：**4 完成（T6）**；下一步 T7（SE-CNN encoder/decoder）",
            t, count=1, flags=re.M)
 note = ("- 2026-11-19 T6 完成（11-20 验收补跑对比/材料）：R0-LHR 18 格、R1 18 格 LHR/RHL 评估"
-        "（200 次/格、6 项标注、对称误差）、12 段视频/GIF、对比图与 Materials/SE/T6 材料包。\n"
+        "（200 次/格、6 项标注、对称误差）、12 段视频/GIF、对比图与 Materials/SWAP-lite/T6 材料包。\n"
         "  - R0 运行目录：`workSpace/runs/R0_LHR/`；R1 运行目录：`workSpace/runs/R1/`；"
-        "对比/材料构建：`workSpace/runs/T6/`；材料包：`/home/ubuntu/B4_2025/Materials/SE/T6/`。\n"
+        "对比/材料构建：`workSpace/runs/T6/`；材料包：`/home/ubuntu/B4_2025/Materials/SWAP-lite/T6/`。\n"
         "  - 总体：R0 LHR %s%% / RHL %s%% / gap %s pp；R1 LHR %s%% / RHL %s%% / gap %s pp；"
         "对称误差 R0 %s → R1 %s（T6 验收 R1<R0：%s）。\n") % (
         f2(ov["r0_lhr_mean_pct"]), f2(ov["r0_rhl_mean_pct"]), f2(ov["r0_gap_mean_pp"]),
@@ -43,7 +43,7 @@ print("STATUS updated")
 
 p = "/home/ubuntu/B4_2025/SWAP/handoff/logs.md"
 line = ("2026-11-20 18:30 | stage-3/4 | 王 | T6 验收：R0-LHR 18格 + R1 18格 LHR/RHL 评估（200次/格、6项标注、对称误差）"
-        "+ 12段视频/GIF + Materials/SE/T6（219 files, SHA256SUMS OK）；目录已分开 runs/R0_LHR、runs/R1、runs/T6；"
+        "+ 12段视频/GIF + Materials/SWAP-lite/T6（219 files, SHA256SUMS OK）；目录已分开 runs/R0_LHR、runs/R1、runs/T6；"
         "总体 R0 LHR %s%%/RHL %s%%/gap %s pp，R1 LHR %s%%/RHL %s%%/gap %s pp；"
         "对称误差 R0 %s→R1 %s（R1<R0: %s） | next: T7 SE-CNN（R2） | commit: 【commit 待回填】 | backup: 待做") % (
         f2(ov["r0_lhr_mean_pct"]), f2(ov["r0_rhl_mean_pct"]), f2(ov["r0_gap_mean_pp"]),

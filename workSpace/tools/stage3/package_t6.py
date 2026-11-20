@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Build the T6 materials package (Materials/SE/T6) from separate R0 / R1 run dirs.
+"""Build the T6 materials package (Materials/SWAP-lite/T6) from separate R0 / R1 run dirs.
 
 Layout assumed:
   runs/R0_LHR/{seed0/model_10000.pt, eval_r0_lhr_summary/, eval/R0-LHR_*, videos/}
@@ -48,7 +48,7 @@ def main():
     ap.add_argument("--r0-dir", default="/home/ubuntu/B4_2025/SWAP/workSpace/runs/R0_LHR")
     ap.add_argument("--r1-dir", default="/home/ubuntu/B4_2025/SWAP/workSpace/runs/R1")
     ap.add_argument("--stage-dir", default="/home/ubuntu/B4_2025/SWAP/workSpace/runs/T6")
-    ap.add_argument("--materials", default="/home/ubuntu/B4_2025/Materials/SE/T6")
+    ap.add_argument("--materials", default="/home/ubuntu/B4_2025/Materials/SWAP-lite/T6")
     ap.add_argument("--repo", default="/home/ubuntu/B4_2025/SWAP")
     args = ap.parse_args()
     r0, r1, stage, mat, repo = args.r0_dir, args.r1_dir, args.stage_dir, args.materials, args.repo
@@ -178,7 +178,7 @@ T6/
     }
     write(os.path.join(stage, "manifest_T6.json"), json.dumps(manifest, indent=2, ensure_ascii=False))
 
-    # ---------------- copy into Materials/SE/T6 ----------------
+    # ---------------- copy into Materials/SWAP-lite/T6 ----------------
     shutil.copy2(os.path.join(stage, "T6_README.md"), os.path.join(mat, "README.md"))
     shutil.copy2(os.path.join(stage, "T6_report.md"), os.path.join(mat, "T6_report.md"))
     shutil.copy2(os.path.join(stage, "manifest_T6.json"), os.path.join(mat, "manifest.json"))
