@@ -93,6 +93,7 @@
   - R0 运行目录：`workSpace/runs/R0_LHR/`；R1 运行目录：`workSpace/runs/R1/`；对比/材料构建：`workSpace/runs/T6/`；材料包：`/home/ubuntu/B4_2025/Materials/SE/T6/`。
   - 总体：R0 LHR 72.22% / RHL 52.11% / gap 20.11 pp；R1 LHR 78.89% / RHL 58.61% / gap 20.28 pp；对称误差 R0 2.3300 → R1 0.7400（T6 验收 R1<R0：YES）。
 - T6 验收细节（2026-11-20）：对称误差 R0 2.33 → R1 0.74（−68%，**通过**）；镜像 gap 整体 20.11 → 20.28 pp（+0.17 pp，**未降低**）。分地形：`stair` 36.0→5.0 pp（大幅改善）、`gap` 6.0→6.2 pp（持平）、`box` 18.3→49.7 pp（R1 的 RHL 从 80.2% 掉到 44.8%，退化明显，需在 T7/报告中分析）。R1 绝对成功率 LHR 78.89% / RHL 58.61%，均高于 R0（72.22% / 52.11%）。
+- 2026-11-20 18:50 T6 报告已补充：§3.3 对称误差口径（动作空间局部一致性，h 固定不镜像）与成功率镜像 gap 的区别（box/stair/gap × LHR/RHL 分列：对称误差三个地形都降；成功率 gap 仅 stair 改善）；§3.4 box 退化分析（L3 RHL 仅 17.5%，160/200 fail_flipped；L2 RHL 重跑 52.0% vs 原 55.0%、R0 82.0% vs 83.0% → 真实可复现）；§3.5 T6 验收（对称误差通过、gap 未整体改善）。材料：`Materials/SE/T6/T6_report.md`、`T6_box_analysis.md`、`figures/fig_compare_sym_error.png`。
 ## 五、下一步（训练完成后）
 
 1. 若训练链仍在跑：用 §四 的监控命令查看；**不要同时启动第二个 GPU 任务**。

@@ -99,12 +99,15 @@ def main():
     report.append("\n### 3.2 逐格对比\n")
     report.append(md_table(rows, ["family", "level", "r0_lhr_pct", "r0_rhl_pct", "r0_gap_pp",
                                  "r1_lhr_pct", "r1_rhl_pct", "r1_gap_pp", "r0_sym_err", "r1_sym_err"]))
-    report.append("\n### 3.3 T6 验收\n")
-    report.append("- 对称误差：R0-LHR %s → R1 %s，**R1 < R0：%s**" % (
-        ov["r0_sym_err_mean"], ov["r1_sym_err_mean"], "YES" if t6_ok else "NO"))
-    report.append("- 18 格完整性/200 次/镜像配对：R0=%s，R1=%s（cells %d/%d）" % (
-        ov["r0_checks_pass"], ov["r1_checks_pass"], ov["r0_cells"], ov["r1_cells"]))
-    report.append("- R1 是软约束（不改网络结构），不能声称严格等变；报告同时给出对称误差与成功率。")
+    box_md = os.path.join(stage, "box_analysis.md")
+    if os.path.exists(box_md):
+        report.append("\n" + open(box_md, encoding="utf-8").read() + "\n")
+    else:
+        report.append("\n### 3.3 T6 验收\n")
+        report.append("- 对称误差：R0-LHR %s → R1 %s，**R1 < R0：%s**" % (
+            ov["r0_sym_err_mean"], ov["r1_sym_err_mean"], "YES" if t6_ok else "NO"))
+        report.append("- 镜像 gap 整体 %s → %s pp（未降低）；分地形结果见 compare_R0_R1.md" % (
+            ov["r0_gap_mean_pp"], ov["r1_gap_mean_pp"]))
     report.append("\n## 4. 视频\n")
     report.append("- `videos/`：12 段 GIF（3 地形 × LHR/RHL × level 2，每条件 6 段）。")
     report.append("\n## 5. 复现命令\n")
@@ -212,6 +215,14 @@ T6/
             p = os.path.join(root, "logs", f) if f not in ("RESUME_INFO.txt", "R1_SMOKE_INFO.txt", "T6_PIPELINE_STATUS.txt") else os.path.join(root, f)
             if os.path.exists(p):
                 shutil.copy2(p, os.path.join(logdst, f))
+
+    # box-regression analysis (markdown) + reproducibility cells
+    box_md = os.path.join(stage, "box_analysis.md")
+    if os.path.exists(box_md):
+        shutil.copy2(box_md, os.path.join(mat, "T6_box_analysis.md"))
+    rep = os.path.join(stage, "repro")
+    if os.path.isdir(rep):
+        shutil.copytree(rep, os.path.join(ev, "repro"), dirs_exist_ok=True)
 
     vd = os.path.join(mat, "videos"); os.makedirs(vd, exist_ok=True)
     for d in (os.path.join(r0, "videos"), os.path.join(r1, "videos")):

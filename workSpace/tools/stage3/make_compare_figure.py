@@ -76,15 +76,21 @@ def main():
     plt.close(fig)
 
     # 3) symmetric error comparison
-    fig, ax = plt.subplots(figsize=(13, 5))
+    fig, ax = plt.subplots(figsize=(13, 5.4))
     s0 = [fnum(r["r0_sym_err"]) or 0 for r in rows]
     s1 = [fnum(r["r1_sym_err"]) or 0 for r in rows]
-    ax.bar(x - w / 2, s0, w, label="R0-LHR", color="#4C78A8")
-    ax.bar(x + w / 2, s1, w, label="R1 SymLoss", color="#E45756")
+    b0 = ax.bar(x - w / 2, s0, w, label="R0-LHR", color="#4C78A8")
+    b1 = ax.bar(x + w / 2, s1, w, label="R1 SymLoss", color="#E45756")
+    for bars in (b0, b1):
+        for b in bars:
+            h = b.get_height()
+            ax.text(b.get_x() + b.get_width() / 2, h + 0.04, "%.2f" % h,
+                    ha="center", va="bottom", fontsize=7)
     ax.set_xticks(x)
     ax.set_xticklabels(labels, rotation=35, ha="right")
-    ax.set_ylabel("mean symmetric error ||mu(F(o),h)-F_a(mu(o,h))||")
-    ax.set_title("T6: symmetric error (h fixed / not mirrored); T6 acceptance: R1 < R0")
+    ax.set_ylabel("mean symmetric error\n||mu(F(o),h) - F_a(mu(o,h))||  (lower is better)")
+    ax.set_title("T6: symmetric error of the actor on mirrored observations (h fixed / not mirrored)\n"
+                 "This is an action-space local consistency metric, NOT the success-rate mirror gap")
     ax.grid(True, axis="y", alpha=0.3)
     ax.legend()
     fig.tight_layout()
