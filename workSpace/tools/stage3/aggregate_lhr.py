@@ -161,6 +161,7 @@ def main():
             continue
         causes = c.get("cause_counts") or {}
         top_cause = max(causes, key=causes.get) if causes else ""
+        ann = c.get("annotation") or {}
         metrics.append({
             "condition": c.get("condition"),
             "family": f,
@@ -184,7 +185,14 @@ def main():
             "height_field_fliplr_sha256": (c.get("fingerprint") or {}).get("height_field_fliplr_sha256"),
             "wall_time_s": c.get("wall_time_s"),
             "vram_peak_mib": c.get("vram_peak_mib"),
+            "mean_sym_error": c.get("mean_sym_error"),
+            "sym_error_samples": c.get("sym_error_samples"),
             "annotation_line": c.get("annotation_line"),
+            "train_terrain": ann.get("train_terrain"),
+            "model": ann.get("model"),
+            "eval_terrain": ann.get("eval_terrain"),
+            "terrain_and_level": ann.get("terrain_and_level"),
+            "trials": ann.get("trials"),
             "out_dir": c.get("_dir"),
         })
     write_csv(os.path.join(run_dir, "metrics.csv"), metrics,
@@ -192,7 +200,9 @@ def main():
                "fail", "success_rate_pct", "mean_ep_len", "median_ep_len", "top_cause", "cause_counts",
                "checkpoint_path", "checkpoint_iter", "checkpoint_sha256", "lhr_tilt_deg", "terrain_seed",
                "height_field_sha256", "height_field_fliplr_sha256", "wall_time_s", "vram_peak_mib",
-               "annotation_line", "out_dir"])
+               "mean_sym_error", "sym_error_samples",
+               "annotation_line", "train_terrain", "model", "eval_terrain", "terrain_and_level", "trials",
+               "out_dir"])
 
     pairs = []
     pair_checks = []

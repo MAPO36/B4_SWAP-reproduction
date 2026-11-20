@@ -1,8 +1,8 @@
 # 交接状态（唯一状态源）
 
-更新时间：2026-11-18 22:00
-当前工作人员：**王**（2026-11-18 21:46 起 R1 10k 训练中，见 §四）
-当前阶段：**4**（R1 SymLoss 10k 训练中；LHR/RHL 18 格评估改到 2026-11-19）
+更新时间：2026-11-20 18:30
+当前工作人员：**空**（王 2026-11-19 完成 T6，11-20 验收；下一步 T7 SE-CNN）
+当前阶段：**4 完成（T6）**；下一步 T7（SE-CNN encoder/decoder）
 
 ---
 
@@ -89,6 +89,9 @@
 
 - 2026-11-18 晚更新：R0-LHR 续训完成（model_10000，sha 53b55e…）；R1 1k 冒烟 PASS；R1 10k 已启动（预计 11-19 ~15:00）；R0 基线评估 bug 已修并单格验证，正式 18 格评估改 11-19。\n- 2026-11-19 18:20 T6 流水线已布置：等待 R1 10k 结束后自动执行 R0/R1 各 18 格 LHR/RHL 评估（MEASURE_SYM 记录对称误差）+ 12 段视频/GIF + 对比图 + Materials/SE/T6 打包（README/报告/manifest/SHA256SUMS）+ STATUS/logs 更新与提交。脚本：`workSpace/tools/stage3/run_t6_pipeline.sh`。
 - 2026-11-19 18:25 目录分离：**R1 独立到 `workSpace/runs/R1/`**（ckpt/logs/eval/videos），跨条件对比与材料构建放 **`workSpace/runs/T6/`**；R0 目录只保留 R0 产物。T6 流水线已按新目录重挂（自动等待 R1 10k → 两套 18 格评估 + 12 视频 + Materials/SE/T6 + 提交）。
+- 2026-11-19 T6 完成（11-20 验收补跑对比/材料）：R0-LHR 18 格、R1 18 格 LHR/RHL 评估（200 次/格、6 项标注、对称误差）、12 段视频/GIF、对比图与 Materials/SE/T6 材料包。
+  - R0 运行目录：`workSpace/runs/R0_LHR/`；R1 运行目录：`workSpace/runs/R1/`；对比/材料构建：`workSpace/runs/T6/`；材料包：`/home/ubuntu/B4_2025/Materials/SE/T6/`。
+  - 总体：R0 LHR 72.22% / RHL 52.11% / gap 20.11 pp；R1 LHR 78.89% / RHL 58.61% / gap 20.28 pp；对称误差 R0 2.3300 → R1 0.7400（T6 验收 R1<R0：YES）。
 ## 五、下一步（训练完成后）
 
 1. 若训练链仍在跑：用 §四 的监控命令查看；**不要同时启动第二个 GPU 任务**。

@@ -37,7 +37,7 @@ def main():
     fams = ["box", "stair", "gap"]
     levels = [1, 2, 3]
     colors = {"r0": "#4C78A8", "r1": "#E45756"}
-    labels = ["%s/L%d" % (r["family"], r["level"]) for r in rows]
+    labels = ["%s/L%d" % (r["family"], int(r["level"])) for r in rows]
     x = np.arange(len(rows))
     w = 0.2
 

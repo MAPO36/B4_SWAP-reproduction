@@ -16,6 +16,12 @@ mkdir -p "$R0/logs" "$R1/logs" "$R1/seed0" "$R1/terrain_check" "$T6/logs"
 ts() { date '+%F %T'; }
 note() { echo "[t6 $(ts)] $*" | tee -a "$T6LOG"; }
 
+# parent-level python calls (compare/figures/package) need the conda env active
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate wmp
+export LD_LIBRARY_PATH="$CONDA_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+export PYTHONPATH="$WMP"
+
 note "ARMED: waiting for R1 10k (model_10000 + PASS line in $R0/logs/r1_10k.log)"
 for i in $(seq 1 420); do
   if [ -f "$WMP/logs/go2_lhr_example/R1/model_10000.pt" ] && \
