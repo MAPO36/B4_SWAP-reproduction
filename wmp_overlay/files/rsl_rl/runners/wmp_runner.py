@@ -166,6 +166,12 @@ class WMPRunner:
             arg_type = tools.args_type(value)
             parser.add_argument(f"--{key}", type=arg_type, default=arg_type(value))
         self.wm_config = parser.parse_args()
+        # SWAP-lite: T7 / R2 -- the Z2-equivariant depth encoder/decoder switch comes from
+        # the *task* config, so a checkpoint always reloads with the architecture it was
+        # trained with (R0-LHR / R1 keep False, R2 sets True).
+        self.wm_config.equiv_encdec = bool(getattr(self.env.cfg, "equiv_encdec", False))
+        print('[WMPRunner] depth world model equiv_encdec=%s (R2 task config => True)'
+              % self.wm_config.equiv_encdec, flush=True)
         # allow world model and rl env on different device
         if (self.wm_config.wm_device != 'None'):
             self.wm_config.device = self.wm_config.wm_device
