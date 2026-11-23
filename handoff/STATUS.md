@@ -29,7 +29,7 @@
 | G0–G3 Go2 迁移 | ✅ 通过 | `go2_amp` 注册；`check_motion_order.py` ALL CHECKS PASSED；`go2_depth.png` |
 | T1 基线 10k（**现记 R0-pilot**） | ✅ 完成（陈旺 2026-11-08）：512 env × 10k，22h18m，reward 15.93，0 nan；slope 93.8% / stair 98.4% / gap 18.2% | `workSpace/runs/stage-1/`、`Materials/SE/`、ckpt `WMP/logs/go2_amp_example/go2_base512/model_10000.pt`（sha256 `46cbef12…`） |
 | T3 镜像评估（旧口径 A+B） | ✅ 完成（王 2026-11-12）：A 组 WMP 原地形镜像掉点≈0（地形对称）；B 组单侧横坡 OOD 无方向性掉点；修复 trimesh 绕序 bug | `workSpace/runs/s3-20261112-1620-mirror-eval/`、`Materials/SE/T3/`、commit `c833743` |
-| 备份 | ✅ U 盘 `SWAP-backup-20261112-1809`（582 文件，SHA 全过） | U 盘 `/media/ubuntu/__/SWAP-backup-20261112-1809/` |
+| 备份 | ✅ U 盘 `SWAP-backup-20261112-1809`（T3，582 文件，SHA 全过）；另有 `SWAP-backup-20261120-1900` / `-1930`（T6 阶段，logs 原先记“待做”，未在机核验）；**T7 由使用者 2026-11-23 手动备份（目录名未记录）** | U 盘 `/media/ubuntu/__/` |
 | **T7 Z2 等变深度编解码器** | ✅ 完成（王 2026-11-21～11-23）：等变单测 22/22（≤5.1e-15）；真实 LHR 深度重构 3.51e-4 vs 原版 5.64e-4（ratio 0.622）；镜像链残余 3.6e-4 vs 9.1e-1；R2 任务 5-iter 冒烟 PASS | `wmp_overlay/files/dreamer/z2equiv.py`、`workSpace/runs/T7/`、`Materials/SWAP-lite/T7/`（25 文件，SHA256SUMS OK） |
 
 > 注意：T1 的旧 10k 与旧 T3 评估都**不是固定 LHR 口径**，从本轮起只作 R0-pilot/方法学参考，**不得进入四组消融表**。
@@ -143,6 +143,8 @@
 - 证据：`workSpace/runs/T7/`（`depth_samples.npy`、`recon_summary.json`、`logs/`）；
   材料包 `/home/ubuntu/B4_2025/Materials/SWAP-lite/T7/`（25 文件，SHA256SUMS OK）。
 - 报告：`Materials/SWAP-lite/T7/T7_report.md`（含约束推导、6 个坑、给 T8 的接口约定）。
+- 备份：U 盘上已有 11-12（T3）、11-20 19:00 / 19:30（T6）三份；**T7 由使用者 2026-11-23 手动备份**
+  （目录名未记录，机内无法核验；T7 备份内容应为 `repo.bundle` + `wmp_overlay/` + `Materials/SWAP-lite/T7` + `workSpace/runs/T7`）。
 - 未做：R2 全量 10k + 18 格评估（T8b）、SE-GRU/配对潜变量（T8）、`torch.compile` 与权重投影的兼容性未实测。
 - **给 T8 的关键约定**：编码器输出用「镜像交错配对」展平，使**嵌入向量上的群作用恰为相邻两维交换**；
   T8 的潜变量配对必须沿用这一约定，否则编码器等变与 RSSM 等变接不上，全链路等变测试会失败。
