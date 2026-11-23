@@ -6,6 +6,10 @@
 # GPU memory guard at the start (shared 4090). Usage:
 #   nohup bash /tmp/run_lhr_eval_matrix.sh > <RUN>/logs/eval_matrix.log 2>&1 &
 set -uo pipefail
+# SWAP-lite T8: the world-model architecture is selected by the *task* name
+# (R0-LHR/R1 -> go2_amp_lhr[_r1]; R2 -> go2_amp_lhr_r2).  Default keeps the
+# original behaviour so R0/R1 evaluations stay reproducible.
+TASK="${TASK:-go2_amp_lhr}"
 SWAP=/home/ubuntu/B4_2025/SWAP
 WMP=/home/ubuntu/B4_2025/SWAP/WMP
 CONDITION=${CONDITION:-R0-LHR}
@@ -66,7 +70,7 @@ for fam in box stair gap; do
       FAMILY="$fam" LEVEL="$lvl" DIRECTION="$dir" TRIALS="$TRIALS" TERRAIN_SEED=1 \
         CONDITION="$CONDITION" LOAD_EXPERIMENT="$LOAD_EXPERIMENT" LOAD_RUN="$LOAD_RUN" \
         CKPT_ITER="$CKPT_ITER" LHR_TILT_DEG=10.0 OUT_DIR="$out" RUN_LABEL="$label" \
-        python legged_gym/scripts/eval_lhr.py --task=go2_amp_lhr --headless --sim_device=cuda:0 \
+        python legged_gym/scripts/eval_lhr.py --task="$TASK" --headless --sim_device=cuda:0 \
         > "$out/run.log" 2>&1
       rc=$?
       if [ $rc -ne 0 ] || [ ! -f "$out/summary.json" ]; then
@@ -97,7 +101,7 @@ for fam in box stair gap; do
     FAMILY="$fam" LEVEL=2 DIRECTION="$dir" TRIALS=1 STEPS=1001 RECORD_FRAMES=1 FRAME_EVERY=2 \
       CAMERA_MODE=follow TERRAIN_SEED=1 CONDITION="$CONDITION" LOAD_EXPERIMENT="$LOAD_EXPERIMENT" \
       LOAD_RUN="$LOAD_RUN" CKPT_ITER="$CKPT_ITER" LHR_TILT_DEG=10.0 OUT_DIR="$out" RUN_LABEL="$label" \
-      python legged_gym/scripts/eval_lhr.py --task=go2_amp_lhr --sim_device=cuda:0 \
+      python legged_gym/scripts/eval_lhr.py --task="$TASK" --sim_device=cuda:0 \
       > "$out/run.log" 2>&1 || note "VIDEO-FAIL $label"
     n=$(ls "$out/frames" 2>/dev/null | wc -l)
     note "VIDEO-DONE $label frames=$n"

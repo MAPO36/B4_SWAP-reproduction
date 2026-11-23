@@ -2,6 +2,10 @@
 # Run the 18-cell LHR/RHL evaluation for one checkpoint, then aggregate+figures.
 # RUNROOT controls where aggregate outputs/summaries go (R0 vs R1 run dirs are separate).
 set -uo pipefail
+# SWAP-lite T8: the world-model architecture is selected by the *task* name
+# (R0-LHR/R1 -> go2_amp_lhr[_r1]; R2 -> go2_amp_lhr_r2).  Default keeps the
+# original behaviour so R0/R1 evaluations stay reproducible.
+TASK="${TASK:-go2_amp_lhr}"
 SWAP=/home/ubuntu/B4_2025/SWAP
 RUN=${RUN:-$SWAP/workSpace/runs/R0_LHR}
 WMP=$SWAP/WMP
@@ -44,7 +48,7 @@ for fam in box stair gap; do
         MEASURE_SYM="$MEASURE_SYM" SYM_EVERY="$SYM_EVERY" \
         CONDITION="$CONDITION" LOAD_EXPERIMENT="$LOAD_EXPERIMENT" LOAD_RUN="$LOAD_RUN" \
         CKPT_ITER="$CKPT_ITER" LHR_TILT_DEG=10.0 OUT_DIR="$out" RUN_LABEL="$label" \
-        python legged_gym/scripts/eval_lhr.py --task=go2_amp_lhr --headless --sim_device=cuda:0 \
+        python legged_gym/scripts/eval_lhr.py --task="$TASK" --headless --sim_device=cuda:0 \
         > "$out/run.log" 2>&1
       rc=$?
       t1=$(date +%s)

@@ -108,6 +108,17 @@
    **注意**：T7 的 `R2_smoke/model_5.pt` 已与新 R2 不兼容（RSSM 键名变了），不要 resume，从零跑。
 2. **T8b：R2 全量 10k + 18 格 LHR/RHL 评估**（约 24 h + 评估），与 R0-LHR 比镜像 gap 与重构误差趋势；
    这才是回答「等变有没有用」的实验，T7/T8 的等变单测只证明实现正确，**没有性能结论**。
+   **评估必须带 `TASK`**——世界模型架构由任务名决定，用错任务会装配出普通 WMP 而加载 R2 ckpt 失败
+   （已给 `run_eval_cells_only.sh` / `run_videos_for_condition.sh` / `run_lhr_eval_matrix.sh`
+   加 `TASK="${TASK:-go2_amp_lhr}"`，默认值保持 R0/R1 可复现）：
+   ```bash
+   # R2：18 格 LHR/RHL + 视频（各 200 次/格，6 项标注）
+   TASK=go2_amp_lhr_r2 CONDITION=R2 LOAD_RUN=R2 CKPT_ITER=10000 TAG=r2 RUNROOT=runs/R2 \
+     bash workSpace/tools/stage3/run_eval_cells_only.sh
+   TASK=go2_amp_lhr_r2 CONDITION=R2 LOAD_RUN=R2 CKPT_ITER=10000 TAG=r2 \
+     bash workSpace/tools/stage3/run_videos_for_condition.sh
+   ```
+   R0/R1 的老命令不带 `TASK` 即可，行为与之前完全一致。
 3. **T8c：SE-MLP actor/critic（R3 用）**，`h` 走 `F_l(h)` 不再固定；全链路等变测试 + 1k 冒烟。
    提示：`nn.LayerNorm` 对**带符号**置换不可能等变（均值不符号不变），`Z2LayerNorm` 会直接报错。
 4. 之后 T9（R3 10k + 4 道闸门）、T10（四组消融/画图）、T11（报告/视频）。
@@ -178,3 +189,20 @@
 - 报告：`Materials/SWAP-lite/T8/T8_report.md`（含 LayerNorm 的数学限制、5 个坑、给 T8b/T8c 的接口）。
 - **未做**：按使用者要求**本轮不做冒烟**；R2 10k 与 18 格评估（T8b）、SE-MLP actor/critic（T8c）。
   **T8 只证明实现正确，没有任何性能结论。**
+
+## 九、复现包的完成度（2026-11-23 自评，给下一位）
+
+按 11-16 方案的「四档指标」：
+
+| 档位 | 内容 | 状态 |
+|---|---|---|
+| 保底 | R0-LHR 基线 + 同向/镜像评估 | ✅ 完成（18 格 × 200，gap 20.11 pp） |
+| 标准 | R1 SymLoss + R2 等变世界模型 | R1 ✅；**R2 代码完成（T7+T8），10k 与评估待跑** |
+| 冲刺 | R3 等变世界模型 + 等变 Actor-Critic | ❌ **T8c（SE-MLP actor/critic）代码还没写** |
+| 游刃有余 | 爬高/跳远全量 | ❌ 未开始（可选，方案允许砍） |
+
+所以：**冒烟 + R2 10k 跑完只到「标准」档**，还差
+1. **T8c**：SE-MLP actor/critic（`h` 走 `F_l(h)`、不再固定）+ 全链路等变单测（**代码活，不是训练活**）；
+2. **T9**：R3 从零 10k + 四道闸门（G6A-0..3）；
+3. **T10**：四组消融表/图（R0-LHR / R1 / R2 / R3，LHR 与 RHL 分列，镜像 gap 单独算）；
+4. **T11**：最终报告 + 视频 + README。

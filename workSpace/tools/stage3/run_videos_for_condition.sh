@@ -1,6 +1,10 @@
 #!/bin/bash
 # Record 6 videos (3 families x 2 directions at level 2) for one checkpoint, then make GIFs.
 set -uo pipefail
+# SWAP-lite T8: the world-model architecture is selected by the *task* name
+# (R0-LHR/R1 -> go2_amp_lhr[_r1]; R2 -> go2_amp_lhr_r2).  Default keeps the
+# original behaviour so R0/R1 evaluations stay reproducible.
+TASK="${TASK:-go2_amp_lhr}"
 SWAP=/home/ubuntu/B4_2025/SWAP
 WMP=$SWAP/WMP
 RUN=${RUN:-$SWAP/workSpace/runs/R0_LHR}
@@ -35,7 +39,7 @@ for fam in box stair gap; do
     FAMILY="$fam" LEVEL=2 DIRECTION="$dir" TRIALS=1 STEPS=1001 RECORD_FRAMES=1 FRAME_EVERY=2 \
       CAMERA_MODE=follow TERRAIN_SEED=1 CONDITION="$CONDITION" LOAD_EXPERIMENT=go2_lhr_example \
       LOAD_RUN="$LOAD_RUN" CKPT_ITER="$CKPT_ITER" LHR_TILT_DEG=10.0 OUT_DIR="$out" RUN_LABEL="$label" \
-      python legged_gym/scripts/eval_lhr.py --task=go2_amp_lhr --sim_device=cuda:0 \
+      python legged_gym/scripts/eval_lhr.py --task="$TASK" --sim_device=cuda:0 \
       > "$out/run.log" 2>&1
     rc=$?
     n=$(ls "$out/frames" 2>/dev/null | wc -l)

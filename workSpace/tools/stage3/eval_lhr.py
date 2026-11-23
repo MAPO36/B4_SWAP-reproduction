@@ -33,6 +33,7 @@ Configured through environment variables (Isaac Gym's get_args() stays untouched
 Example:
   FAMILY=box LEVEL=2 DIRECTION=LHR TRIALS=200 OUT_DIR=... \\
     python legged_gym/scripts/eval_lhr.py --task=go2_amp_lhr --headless --sim_device=cuda:0
+    # R2 checkpoint (equivariant world model): --task=go2_amp_lhr_r2 --run_name R2
 """
 
 import hashlib
