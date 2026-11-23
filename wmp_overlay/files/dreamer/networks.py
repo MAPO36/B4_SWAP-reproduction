@@ -32,6 +32,7 @@ import torch.nn.functional as F
 from torch import distributions as torchd
 
 from . import tools
+from . import z2equiv  # SWAP-lite: T7/T8 Z2-equivariant building blocks
 from .z2equiv import Z2ConvEncoder, Z2ConvDecoder  # SWAP-lite: T7 / R2 Z2-equivariant depth CNN
 
 
@@ -53,6 +54,7 @@ class RSSM(nn.Module):
         num_actions=None,
         embed=None,
         device=None,
+        equiv=False,  # SWAP-lite T8: paired latent + equivariant transition/stat layers
     ):
         super(RSSM, self).__init__()
         self._stoch = stoch
@@ -70,39 +72,108 @@ class RSSM(nn.Module):
         self._embed = embed
         self._device = device
 
+        # SWAP-lite T8: Z2 actions on the latent pieces (None when not equivariant).
+        # dyn_stoch / dyn_deter are paired; the discrete stoch pairs *categoricals*
+        # (block swap over the `discrete` class logits), the continuous one pairs
+        # neighbouring values.
+        self._equiv = equiv
+        if equiv:
+            self._stoch_act = (
+                z2equiv.stoch_action(self._stoch, self._discrete)
+                if self._discrete
+                else z2equiv.Sym.pairs(self._stoch)
+            )
+            self._action_act = z2equiv.go2_action_stack(num_actions)
+            self._deter_act = z2equiv.Sym.pairs(self._deter)
+            stats_act = (
+                self._stoch_act
+                if self._discrete
+                else z2equiv.Sym.pairs(2 * self._stoch)
+            )
+        else:
+            stats_act = None
+
         inp_layers = []
         if self._discrete:
             inp_dim = self._stoch * self._discrete + num_actions
         else:
             inp_dim = self._stoch + num_actions
-        inp_layers.append(nn.Linear(inp_dim, self._hidden, bias=False))
-        if norm:
-            inp_layers.append(nn.LayerNorm(self._hidden, eps=1e-03))
+        if equiv:
+            inp_layers.append(
+                z2equiv.Z2Linear(
+                    inp_dim, self._hidden,
+                    in_rep=z2equiv.Sym.concat(self._stoch_act, self._action_act),
+                    out_rep=z2equiv.REGULAR, bias=False,
+                )
+            )
+            if norm:
+                inp_layers.append(
+                    z2equiv.Z2LayerNorm(self._hidden, rep=z2equiv.REGULAR, eps=1e-03)
+                )
+        else:
+            inp_layers.append(nn.Linear(inp_dim, self._hidden, bias=False))
+            if norm:
+                inp_layers.append(nn.LayerNorm(self._hidden, eps=1e-03))
         inp_layers.append(act())
         self._img_in_layers = nn.Sequential(*inp_layers)
         self._img_in_layers.apply(tools.weight_init)
-        self._cell = GRUCell(self._hidden, self._deter, norm=norm)
+        self._cell = GRUCell(self._hidden, self._deter, norm=norm, equiv=equiv)
         self._cell.apply(tools.weight_init)
 
         img_out_layers = []
         inp_dim = self._deter
-        img_out_layers.append(nn.Linear(inp_dim, self._hidden, bias=False))
-        if norm:
-            img_out_layers.append(nn.LayerNorm(self._hidden, eps=1e-03))
+        if equiv:
+            img_out_layers.append(
+                z2equiv.Z2Linear(inp_dim, self._hidden, in_rep=z2equiv.REGULAR,
+                                 out_rep=z2equiv.REGULAR, bias=False)
+            )
+            if norm:
+                img_out_layers.append(
+                    z2equiv.Z2LayerNorm(self._hidden, rep=z2equiv.REGULAR, eps=1e-03)
+                )
+        else:
+            img_out_layers.append(nn.Linear(inp_dim, self._hidden, bias=False))
+            if norm:
+                img_out_layers.append(nn.LayerNorm(self._hidden, eps=1e-03))
         img_out_layers.append(act())
         self._img_out_layers = nn.Sequential(*img_out_layers)
         self._img_out_layers.apply(tools.weight_init)
 
         obs_out_layers = []
         inp_dim = self._deter + self._embed
-        obs_out_layers.append(nn.Linear(inp_dim, self._hidden, bias=False))
-        if norm:
-            obs_out_layers.append(nn.LayerNorm(self._hidden, eps=1e-03))
+        if equiv:
+            # deter (paired) + embed (paired) concatenate to a paired vector because
+            # both parts have even length; the encoder guarantees the embed action.
+            obs_out_layers.append(
+                z2equiv.Z2Linear(inp_dim, self._hidden, in_rep=z2equiv.REGULAR,
+                                 out_rep=z2equiv.REGULAR, bias=False)
+            )
+            if norm:
+                obs_out_layers.append(
+                    z2equiv.Z2LayerNorm(self._hidden, rep=z2equiv.REGULAR, eps=1e-03)
+                )
+        else:
+            obs_out_layers.append(nn.Linear(inp_dim, self._hidden, bias=False))
+            if norm:
+                obs_out_layers.append(nn.LayerNorm(self._hidden, eps=1e-03))
         obs_out_layers.append(act())
         self._obs_out_layers = nn.Sequential(*obs_out_layers)
         self._obs_out_layers.apply(tools.weight_init)
 
         if self._discrete:
+            stats_dim = self._stoch * self._discrete
+        else:
+            stats_dim = 2 * self._stoch
+        if equiv:
+            self._imgs_stat_layer = z2equiv.Z2Linear(
+                self._hidden, stats_dim, in_rep=z2equiv.REGULAR, out_rep=stats_act
+            )
+            self._obs_stat_layer = z2equiv.Z2Linear(
+                self._hidden, stats_dim, in_rep=z2equiv.REGULAR, out_rep=stats_act
+            )
+            self._imgs_stat_layer.apply(tools.uniform_weight_init(1.0))
+            self._obs_stat_layer.apply(tools.uniform_weight_init(1.0))
+        elif self._discrete:
             self._imgs_stat_layer = nn.Linear(
                 self._hidden, self._stoch * self._discrete
             )
@@ -143,7 +214,12 @@ class RSSM(nn.Module):
         if self._initial == "zeros":
             return state
         elif self._initial == "learned":
-            state["deter"] = torch.tanh(self.W).repeat(batch_size, 1)
+            # SWAP-lite T8: the learned initial deter must be mirror-invariant, and
+            # the optimizer moves the raw parameter, so tie it at use time.
+            w = torch.tanh(self.W)
+            if self._equiv:
+                w = 0.5 * (w + self._deter_act.apply(w, -1))
+            state["deter"] = w.repeat(batch_size, 1)
             state["stoch"] = self.get_stoch(state["deter"])
             return state
         else:
@@ -221,7 +297,9 @@ class RSSM(nn.Module):
                     val * (1.0 - is_first_r) + init_state[key] * is_first_r
                 )
 
-        prior = self.img_step(prev_state, prev_action)
+        # SWAP-lite T8: propagate `sample` so that sample=False really means
+        # deterministic (the plain model only ever used the default True).
+        prior = self.img_step(prev_state, prev_action, sample=sample)
         x = torch.cat([prior["deter"], embed], -1)
         # (batch_size, prior_deter + embed) -> (batch_size, hidden)
         x = self._obs_out_layers(x)
@@ -335,6 +413,7 @@ class MultiEncoder(nn.Module):
         symlog_inputs,
         use_camera = False,
         equiv = False,  # SWAP-lite: T7 / R2 -> Z2-equivariant depth CNN
+        mlp_act = None,  # SWAP-lite: T8 -> Z2 action on the prop vector
     ):
         super(MultiEncoder, self).__init__()
         self.use_camera = use_camera
@@ -376,6 +455,7 @@ class MultiEncoder(nn.Module):
                 norm,
                 symlog_inputs=symlog_inputs,
                 name="Encoder",
+                equiv=mlp_act,
             )
             self.outdim += mlp_units
             print('mlp outdim', mlp_units)
@@ -417,6 +497,7 @@ class MultiDecoder(nn.Module):
         outscale,
         use_camera=False,
         equiv=False,  # SWAP-lite: T7 / R2 -> Z2-equivariant depth CNN
+        feat_perm=None,  # SWAP-lite: T8 -> Z2 action on the latent the decoder consumes
     ):
         super(MultiDecoder, self).__init__()
         self.use_camera = use_camera
@@ -437,6 +518,7 @@ class MultiDecoder(nn.Module):
             some_shape = list(self.cnn_shapes.values())[0]
             shape = (sum(x[-1] for x in self.cnn_shapes.values()),) + some_shape[:-1]
             cnn_cls = Z2ConvDecoder if equiv else ConvDecoder  # SWAP-lite: T7
+            cnn_kwargs = {} if feat_perm is None else {"feat_act": feat_perm}
             self._cnn = cnn_cls(
                 feat_size,
                 shape,
@@ -447,6 +529,7 @@ class MultiDecoder(nn.Module):
                 minres,
                 outscale=outscale,
                 cnn_sigmoid=cnn_sigmoid,
+                **cnn_kwargs
             )
         if self.mlp_shapes:
             self._mlp = MLP(
@@ -687,6 +770,7 @@ class MLP(nn.Module):
         symlog_inputs=False,
         device="cuda",
         name="NoName",
+        equiv=None,  # SWAP-lite T8: Z2 action on the input vector (None = plain MLP)
     ):
         super(MLP, self).__init__()
         self._shape = (shape,) if isinstance(shape, int) else shape
@@ -704,17 +788,38 @@ class MLP(nn.Module):
         self._device = device
 
         self.layers = nn.Sequential()
-        for i in range(layers):
-            self.layers.add_module(
-                f"{name}_linear{i}", nn.Linear(inp_dim, units, bias=False)
-            )
-            if norm:
+        if equiv is not None:
+            # SWAP-lite T8: equivariant MLP.  First layer consumes the given action
+            # (e.g. the Go2 proprioception mirror), every hidden layer is paired.
+            for i in range(layers):
                 self.layers.add_module(
-                    f"{name}_norm{i}", nn.LayerNorm(units, eps=1e-03)
+                    f"{name}_linear{i}",
+                    z2equiv.Z2Linear(
+                        inp_dim, units,
+                        in_rep=(equiv if i == 0 else z2equiv.REGULAR),
+                        out_rep=z2equiv.REGULAR, bias=False,
+                    ),
                 )
-            self.layers.add_module(f"{name}_act{i}", act())
-            if i == 0:
-                inp_dim = units
+                if norm:
+                    self.layers.add_module(
+                        f"{name}_norm{i}",
+                        z2equiv.Z2LayerNorm(units, rep=z2equiv.REGULAR, eps=1e-03),
+                    )
+                self.layers.add_module(f"{name}_act{i}", act())
+                if i == 0:
+                    inp_dim = units
+        else:
+            for i in range(layers):
+                self.layers.add_module(
+                    f"{name}_linear{i}", nn.Linear(inp_dim, units, bias=False)
+                )
+                if norm:
+                    self.layers.add_module(
+                        f"{name}_norm{i}", nn.LayerNorm(units, eps=1e-03)
+                    )
+                self.layers.add_module(f"{name}_act{i}", act())
+                if i == 0:
+                    inp_dim = units
         self.layers.apply(tools.weight_init)
 
         if isinstance(self._shape, dict):
@@ -822,18 +927,34 @@ class MLP(nn.Module):
 
 
 class GRUCell(nn.Module):
-    def __init__(self, inp_size, size, norm=True, act=torch.tanh, update_bias=-1):
+    def __init__(self, inp_size, size, norm=True, act=torch.tanh, update_bias=-1, equiv=False):
         super(GRUCell, self).__init__()
         self._inp_size = inp_size
         self._size = size
         self._act = act
         self._update_bias = update_bias
+        self._equiv = equiv
         self.layers = nn.Sequential()
-        self.layers.add_module(
-            "GRU_linear", nn.Linear(inp_size + size, 3 * size, bias=False)
-        )
-        if norm:
-            self.layers.add_module("GRU_norm", nn.LayerNorm(3 * size, eps=1e-03))
+        if equiv:
+            # SWAP-lite T8: paired hidden/deter.  The GRU is elementwise once the
+            # single linear layer is equivariant (pair_swap commutes with the
+            # elementwise sigmoid / tanh / product), so constraining
+            # cat([input, state]) -> [reset, cand, update] is enough.
+            self.layers.add_module(
+                "GRU_linear",
+                z2equiv.Z2Linear(inp_size + size, 3 * size, in_rep=z2equiv.REGULAR,
+                                 out_rep=z2equiv.REGULAR, bias=False),
+            )
+            if norm:
+                self.layers.add_module(
+                    "GRU_norm", z2equiv.Z2LayerNorm(3 * size, rep=z2equiv.REGULAR, eps=1e-03)
+                )
+        else:
+            self.layers.add_module(
+                "GRU_linear", nn.Linear(inp_size + size, 3 * size, bias=False)
+            )
+            if norm:
+                self.layers.add_module("GRU_norm", nn.LayerNorm(3 * size, eps=1e-03))
 
     @property
     def state_size(self):

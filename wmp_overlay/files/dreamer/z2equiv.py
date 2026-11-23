@@ -115,28 +115,188 @@ def unflatten_mirror_pairs(v, channels, height, width):
     return torch.stack([even, odd], dim=2).reshape(bt, channels, height, width)
 
 
-def _perm(rep, size):
-    """Index permutation of a representation, or None for the trivial one."""
-    if rep == TRIVIAL:
-        return None
-    if rep == REGULAR:
-        if size % 2 != 0:
+class Sym(object):
+    """A Z2 action `x -> sign * x[perm]` on a vector of length `n`.
+
+    T7 only needed the regular representation ("swap adjacent pairs"); T8 needs
+    the signed permutations of the robot's proprioception (the mirror flips the
+    sign of `vy`, `wx`, `wz` and of the hip abduction joints) and a block swap
+    for the discrete latent (mirroring swaps categorical `i` with `i^1`).  All of
+    them are involutions, which is what makes the weight projection below an
+    orthogonal projection and keeps it exact.
+    """
+
+    __slots__ = ("perm", "sign", "n")
+
+    def __init__(self, perm=None, sign=None, n=None):
+        if perm is None:
+            n = int(n)
+            self.perm = torch.arange(n, dtype=torch.long)
+        else:
+            self.perm = torch.as_tensor(perm, dtype=torch.long).reshape(-1)
+            n = int(self.perm.numel())
+        # The projection `0.5 * (W + T(W))` is only a projection when T is an
+        # involution, so every action must be checked -- with or without signs.
+        ident = torch.arange(n, dtype=torch.long)
+        if not torch.equal(self.perm[self.perm], ident):
+            raise EquivarianceError("permutation is not an involution")
+        if sign is None:
+            self.sign = None
+            self.n = n
+            return
+        self.sign = torch.as_tensor(sign, dtype=torch.float32).reshape(-1)
+        if self.sign.numel() != n:
             raise EquivarianceError(
-                "regular representation needs an even channel count, got %d" % size
+                "sign length %d does not match permutation length %d"
+                % (self.sign.numel(), n)
             )
-        return True
-    raise ValueError("unknown representation %r" % (rep,))
+        if not torch.allclose(self.sign * self.sign[self.perm], torch.ones(n)):
+            raise EquivarianceError("signs are not a Z2 involution (sign * sign[perm] != 1)")
+        self.n = n
+
+    # -- construction ------------------------------------------------------ #
+    @classmethod
+    def pairs(cls, n):
+        """Regular representation: swap neighbours (n must be even)."""
+        if n % 2:
+            raise EquivarianceError("pair action needs an even length, got %d" % n)
+        idx = torch.arange(n)
+        perm = torch.stack([idx[1::2], idx[0::2]], dim=1).reshape(-1)
+        return cls(perm)
+
+    @classmethod
+    def blocks(cls, n, block):
+        """Swap block `b` with block `b^1`, each of size `block` (n = 2B*block)."""
+        if n % (2 * block):
+            raise EquivarianceError(
+                "block action needs n divisible by 2*%d, got %d" % (block, n)
+            )
+        perm = torch.arange(n).reshape(-1, block)
+        perm = perm.reshape(-1, 2, block)[:, [1, 0], :].reshape(-1)
+        return cls(perm)
+
+    @classmethod
+    def signed(cls, perm, sign):
+        return cls(torch.as_tensor(perm, dtype=torch.long), sign)
+
+    @classmethod
+    def concat(cls, *parts):
+        """Block-diagonal concatenation of actions."""
+        parts = [p for p in parts if p is not None]
+        if not parts:
+            return None
+        perm, sign, offset, any_sign = [], [], 0, False
+        for p in parts:
+            perm.append(p.perm + offset)
+            s = p.sign if p.sign is not None else torch.ones(p.n)
+            sign.append(s)
+            any_sign = any_sign or p.sign is not None
+            offset += p.n
+        return cls(torch.cat(perm), torch.cat(sign) if any_sign else None)
+
+    # -- use --------------------------------------------------------------- #
+    def apply(self, x, dim=-1):
+        dim = dim if dim >= 0 else dim + x.dim()
+        y = x.index_select(dim, self.perm.to(device=x.device))
+        if self.sign is not None:
+            shape = [1] * x.dim()
+            shape[dim] = -1
+            y = y * self.sign.to(device=x.device, dtype=x.dtype).reshape(shape)
+        return y
+
+    def __len__(self):
+        return self.n
+
+    def __repr__(self):
+        return "Sym(n=%d, signed=%s)" % (self.n, self.sign is not None)
 
 
-def _swap_if(x, dim, flag):
-    return x if flag is None else pair_swap(x, dim=dim)
+def sym_of(spec, n):
+    """Normalise a representation spec into a `Sym` (or None for the trivial rep).
+
+    Accepted: None / 'trivial', 'regular' / 'pairs', an int block size, a `Sym`.
+    """
+    if isinstance(spec, Sym):
+        if spec.n != n:
+            raise EquivarianceError("action length %d != %d" % (spec.n, n))
+        return spec
+    if spec is None or spec == TRIVIAL:
+        return None
+    if spec in (REGULAR, "pairs"):
+        return Sym.pairs(n)
+    if isinstance(spec, int):
+        return Sym.blocks(n, spec)
+    raise ValueError("unknown representation %r" % (spec,))
 
 
-def _project(w, perm0, perm1, flip_width):
+def _apply_act(x, dim, act):
+    return x if act is None else act.apply(x, dim)
+
+
+# --------------------------------------------------------------------------- #
+# the actions of this project (Go2 + WMP observation layout)
+# --------------------------------------------------------------------------- #
+# Kept here (instead of importing `rsl_rl/utils/symmetry.py`) so that `dreamer`
+# stays importable on its own; the rules are identical and the T8 unit tests
+# cross-check them against `symmetry.py` on the 285-dim observation.
+GO2_JOINT_PERM = (3, 4, 5, 0, 1, 2, 9, 10, 11, 6, 7, 8)
+GO2_HIP_INDICES = (0, 3, 6, 9)
+
+
+def go2_joint_action():
+    """Mirror a 12-dim Go2 joint/action vector: swap left/right legs, negate hips."""
+    sign = [(-1.0 if i in GO2_HIP_INDICES else 1.0) for i in range(12)]
+    return Sym.signed(GO2_JOINT_PERM, sign)
+
+
+def go2_action_stack(num_actions, action_dim=12):
+    """World-model action input: `k` consecutive 12-dim actions concatenated."""
+    if num_actions % action_dim:
+        raise EquivarianceError(
+            "num_actions %d is not a multiple of %d" % (num_actions, action_dim)
+        )
+    return Sym.concat(*[go2_joint_action() for _ in range(num_actions // action_dim)])
+
+
+def go2_prop_action(prop_dim=33):
+    """World-model proprioception: [ang_vel(3), gravity(3), cmd(3), dof_pos(12), dof_vel(12)].
+
+    Mirrors exactly like `symmetry.mirror_obs` on the same slice of the 285-dim
+    observation: ang_vel (-wx, wy, -wz), gravity (gx, -gy, gz), cmd (vx, -vy, -wz),
+    joints swapped with hips negated.
+    """
+    if prop_dim != 33:
+        raise EquivarianceError("expected the 33-dim prop layout, got %d" % prop_dim)
+    return Sym.concat(
+        Sym.signed([0, 1, 2], [-1.0, 1.0, -1.0]),   # ang_vel
+        Sym.signed([0, 1, 2], [1.0, -1.0, 1.0]),    # projected gravity
+        Sym.signed([0, 1, 2], [1.0, -1.0, -1.0]),   # commands
+        go2_joint_action(),                          # dof_pos
+        go2_joint_action(),                          # dof_vel
+    )
+
+
+def stoch_action(stoch, discrete):
+    """Discrete latent: mirroring swaps categorical `i` with `i^1`.
+
+    The `discrete` logits of one categorical are an unordered label set, so the
+    pair is between categoricals, i.e. a block swap and not a pair swap.
+    """
+    if stoch % 2:
+        raise EquivarianceError("dyn_stoch must be even for paired latents, got %d" % stoch)
+    return Sym.blocks(stoch * discrete, discrete)
+
+
+def feat_action(stoch, discrete, deter):
+    """`get_feat` = [stoch one-hot flattened, deter] -> action on that vector."""
+    return Sym.concat(stoch_action(stoch, discrete), Sym.pairs(deter))
+
+
+def _project(w, act0, act1, flip_width):
     """Symmetrise `w` onto the fixed points of the Z2 weight constraint."""
     t = torch.flip(w, dims=[-1]) if flip_width else w
-    t = _swap_if(t, 1, perm1)
-    t = _swap_if(t, 0, perm0)
+    t = _apply_act(t, 1, act1)
+    t = _apply_act(t, 0, act0)
     return 0.5 * (w + t)
 
 
@@ -192,8 +352,8 @@ class Z2Conv2d(nn.Module):
     ):
         super(Z2Conv2d, self).__init__()
         self.in_rep, self.out_rep = in_rep, out_rep
-        self._p_in = _perm(in_rep, in_channels)
-        self._p_out = _perm(out_rep, out_channels)
+        self._p_in = sym_of(in_rep, in_channels)
+        self._p_out = sym_of(out_rep, out_channels)
         self.conv = nn.Conv2d(
             in_channels, out_channels, kernel_size, stride, 0, bias=bias
         )
@@ -208,7 +368,7 @@ class Z2Conv2d(nn.Module):
     def effective_bias(self):
         if self.conv.bias is None:
             return None
-        return 0.5 * (self.conv.bias + _swap_if(self.conv.bias, 0, self._p_out))
+        return 0.5 * (self.conv.bias + _apply_act(self.conv.bias, 0, self._p_out))
 
     def forward(self, x):
         pad_h = _same_pad(x.shape[-2], self.conv.kernel_size[0], self.conv.stride[0])
@@ -257,8 +417,8 @@ class Z2ConvTranspose2d(nn.Module):
     ):
         super(Z2ConvTranspose2d, self).__init__()
         self.in_rep, self.out_rep = in_rep, out_rep
-        self._p_in = _perm(in_rep, in_channels)
-        self._p_out = _perm(out_rep, out_channels)
+        self._p_in = sym_of(in_rep, in_channels)
+        self._p_out = sym_of(out_rep, out_channels)
         self.conv = nn.ConvTranspose2d(
             in_channels,
             out_channels,
@@ -279,7 +439,7 @@ class Z2ConvTranspose2d(nn.Module):
     def effective_bias(self):
         if self.conv.bias is None:
             return None
-        return 0.5 * (self.conv.bias + _swap_if(self.conv.bias, 0, self._p_out))
+        return 0.5 * (self.conv.bias + _apply_act(self.conv.bias, 0, self._p_out))
 
     def forward(self, x):
         return F.conv_transpose2d(
@@ -303,8 +463,8 @@ class Z2Linear(nn.Module):
     def __init__(self, in_features, out_features, in_rep=REGULAR, out_rep=REGULAR, bias=True):
         super(Z2Linear, self).__init__()
         self.in_rep, self.out_rep = in_rep, out_rep
-        self._p_in = _perm(in_rep, in_features)
-        self._p_out = _perm(out_rep, out_features)
+        self._p_in = sym_of(in_rep, in_features)
+        self._p_out = sym_of(out_rep, out_features)
         self.linear = nn.Linear(in_features, out_features, bias=bias)
         self.reset_parameters()
 
@@ -323,10 +483,18 @@ class Z2Linear(nn.Module):
     def effective_bias(self):
         if self.linear.bias is None:
             return None
-        return 0.5 * (self.linear.bias + _swap_if(self.linear.bias, 0, self._p_out))
+        return 0.5 * (self.linear.bias + _apply_act(self.linear.bias, 0, self._p_out))
 
     def forward(self, x):
         return F.linear(x, self.effective_weight(), self.effective_bias())
+
+
+def _tied_affine(weight, bias, act):
+    """Tie a per-feature affine map so that it commutes with `act`."""
+    if act is None:
+        return weight, bias
+    return (0.5 * (weight + act.apply(weight, 0)),
+            0.5 * (bias + act.apply(bias, 0)))
 
 
 class Z2ImgChLayerNorm(nn.Module):
@@ -340,18 +508,43 @@ class Z2ImgChLayerNorm(nn.Module):
 
     def __init__(self, ch, rep=REGULAR, eps=1e-03):
         super(Z2ImgChLayerNorm, self).__init__()
-        self._perm = _perm(rep, ch)
+        self._act = sym_of(rep, ch)
         self.norm = nn.LayerNorm(ch, eps=eps)
 
     def forward(self, x):
-        weight = _swap_if(self.norm.weight, 0, self._perm) if self._perm else self.norm.weight
-        bias = _swap_if(self.norm.bias, 0, self._perm) if self._perm else self.norm.bias
-        if self._perm is not None:
-            weight = 0.5 * (self.norm.weight + weight)
-            bias = 0.5 * (self.norm.bias + bias)
+        weight, bias = _tied_affine(self.norm.weight, self.norm.bias, self._act)
         x = x.permute(0, 2, 3, 1)
         x = F.layer_norm(x, (x.shape[-1],), weight, bias, self.norm.eps)
         return x.permute(0, 3, 1, 2)
+
+
+class Z2LayerNorm(nn.Module):
+    """`nn.LayerNorm` constrained to be Z2-equivariant.
+
+    `nn.LayerNorm` normalises across the *last* axis (features, per sample); its
+    statistics are invariant under any permutation of that axis, so again only
+    gamma/beta have to be tied.  T8 needs this for the GRU and for the RSSM input
+    / output MLPs.
+    """
+
+    def __init__(self, features, rep=REGULAR, eps=1e-03):
+        super(Z2LayerNorm, self).__init__()
+        self._act = sym_of(rep, features)
+        if self._act is not None and self._act.sign is not None:
+            # LayerNorm subtracts the scalar mean, i.e. mu * ones; a sign flip sends
+            # `ones` to `sign != ones`, so no affine map can repair it.  Pure
+            # permutations are fine (their mean is the same), signed ones are not --
+            # fail loudly instead of training an almost-equivariant layer.
+            raise EquivarianceError(
+                "Z2LayerNorm cannot be equivariant under a signed action "
+                "(the mean is not sign-invariant); normalise after a linear layer "
+                "whose output action is a pure permutation instead"
+            )
+        self.norm = nn.LayerNorm(features, eps=eps)
+
+    def forward(self, x):
+        weight, bias = _tied_affine(self.norm.weight, self.norm.bias, self._act)
+        return F.layer_norm(x, (x.shape[-1],), weight, bias, self.norm.eps)
 
 
 # --------------------------------------------------------------------------- #
@@ -437,6 +630,7 @@ class Z2ConvDecoder(nn.Module):
         minres=4,
         outscale=1.0,
         cnn_sigmoid=False,
+        feat_act=REGULAR,
     ):
         super(Z2ConvDecoder, self).__init__()
         act = _act(act)
@@ -460,7 +654,12 @@ class Z2ConvDecoder(nn.Module):
         if out_ch % 2 != 0:
             raise EquivarianceError("decoder linear output must be even, got %d" % out_ch)
 
-        self._linear_layer = Z2Linear(feat_size, out_ch, in_rep=REGULAR, out_rep=REGULAR)
+        # `feat_act` is the Z2 action on the latent vector this decoder consumes.
+        # T7's auto-encoder round trip uses the default (adjacent pairs, matching
+        # the encoder's mirror-interleaved flattening); R2 with an equivariant RSSM
+        # passes the composite stoch/deter action built by `feat_action`.
+        self.feat_act = feat_act
+        self._linear_layer = Z2Linear(feat_size, out_ch, in_rep=feat_act, out_rep=REGULAR)
         _init_uniform(self._linear_layer.linear, outscale)
 
         self._h0, self._w0 = h_list[0], w_list[0]

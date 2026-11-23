@@ -1,8 +1,8 @@
 # 交接状态（唯一状态源）
 
-更新时间：2026-11-23 09:15
-当前工作人员：**空**（王 2026-11-21～11-23 完成 T7；下一步 T8 SE-GRU + 配对潜变量）
-当前阶段：**T7 完成（Z2 等变深度编解码器）**；下一步 T8（SE-GRU + 配对潜变量），见 §七
+更新时间：2026-11-23 09:30
+当前工作人员：**空**（王 2026-11-21～11-23 完成 T7、T8；下一步 T8b：1k 冒烟 → R2 10k，需使用者确认）
+当前阶段：**T8 完成（SE-GRU + 配对潜变量）**；R2 等变链路已完整，但**未冒烟**，见 §八
 
 ---
 
@@ -31,6 +31,7 @@
 | T3 镜像评估（旧口径 A+B） | ✅ 完成（王 2026-11-12）：A 组 WMP 原地形镜像掉点≈0（地形对称）；B 组单侧横坡 OOD 无方向性掉点；修复 trimesh 绕序 bug | `workSpace/runs/s3-20261112-1620-mirror-eval/`、`Materials/SE/T3/`、commit `c833743` |
 | 备份 | ✅ U 盘 `SWAP-backup-20261112-1809`（T3，582 文件，SHA 全过）；另有 `SWAP-backup-20261120-1900` / `-1930`（T6 阶段，logs 原先记“待做”，未在机核验）；**T7 由使用者 2026-11-23 手动备份（目录名未记录）** | U 盘 `/media/ubuntu/__/` |
 | **T7 Z2 等变深度编解码器** | ✅ 完成（王 2026-11-21～11-23）：等变单测 22/22（≤5.1e-15）；真实 LHR 深度重构 3.51e-4 vs 原版 5.64e-4（ratio 0.622）；镜像链残余 3.6e-4 vs 9.1e-1；R2 任务 5-iter 冒烟 PASS | `wmp_overlay/files/dreamer/z2equiv.py`、`workSpace/runs/T7/`、`Materials/SWAP-lite/T7/`（25 文件，SHA256SUMS OK） |
+| **T8 SE-GRU + 配对潜变量** | ✅ 完成（王 2026-11-23，**按要求未冒烟**）：等变单测 24/24（≤1.1e-15，含全链路 1.1e-15）；T7 回归 22/22；R0/R1 参数数与模块构成不变 | `workSpace/runs/T8/logs/`、`Materials/SWAP-lite/T8/`（6 文件，SHA256SUMS OK） |
 
 > 注意：T1 的旧 10k 与旧 T3 评估都**不是固定 LHR 口径**，从本轮起只作 R0-pilot/方法学参考，**不得进入四组消融表**。
 
@@ -96,16 +97,19 @@
 - T6 验收细节（2026-11-20）：对称误差 R0 2.33 → R1 0.74（−68%，**通过**）；镜像 gap 整体 20.11 → 20.28 pp（+0.17 pp，**未降低**）。分地形：`stair` 36.0→5.0 pp（大幅改善）、`gap` 6.0→6.2 pp（持平）、`box` 18.3→49.7 pp（R1 的 RHL 从 80.2% 掉到 44.8%，退化明显，需在 T7/报告中分析）。R1 绝对成功率 LHR 78.89% / RHL 58.61%，均高于 R0（72.22% / 52.11%）。
 - 2026-11-20 18:50 T6 报告已补充：§3.3 对称误差口径（动作空间局部一致性，h 固定不镜像）与成功率镜像 gap 的区别（box/stair/gap × LHR/RHL 分列：对称误差三个地形都降；成功率 gap 仅 stair 改善）；§3.4 box 退化分析（L3 RHL 仅 17.5%，160/200 fail_flipped；L2 RHL 重跑 52.0% vs 原 55.0%、R0 82.0% vs 83.0% → 真实可复现）；§3.5 T6 验收（对称误差通过、gap 未整体改善）。材料：`Materials/SWAP-lite/T6/T6_report.md`、`T6_box_analysis.md`、`figures/fig_compare_sym_error.png`。
 - 2026-11-20 19:10 材料目录修正：T6 从 `Materials/SE/T6` 移到 `Materials/SWAP-lite/T6`（`Materials/SE/` 是上一位同学的材料区，不再混放）；备份将包含整个 `Materials/SE/` + 我们的 `Materials/SWAP-lite/T6/`。
-## 五、下一步（T8 起）
+## 五、下一步（T8b 起）
 
-1. **T8：SE-GRU + 配对潜变量**（R2 只改世界模型，actor/critic 仍是普通 MLP）
-   - `dyn_stoch` / `dyn_deter` 取偶数，**相邻两维成一对**（与 T7 的嵌入约定一致，见 §七）；
-   - prior/posterior 的均值/方差按对约束，等价于 `F_l(F_l(h)) = h`；
-   - RSSM 的 `_img_in_layers` / `GRUCell` / `_img_out_layers` / `_obs_out_layers` 换 SE 版本
-     （复用 `dreamer/z2equiv.py` 的 `pair_swap`；**LayerNorm 必须绑 γ/β**）；
-   - 每块都要 `f(F(x)) = F(f(x))` 单测 + 1k 冒烟（GPU 约 2~3 h，**启动前先问使用者**）。
-2. **T8b：R2 全量 10k + 18 格 LHR/RHL 评估**（约 24 h + 评估），与 R0-LHR 比镜像 gap 与重构误差趋势。
+1. **先跑 1k 冒烟**（GPU 约 2~3 h，**启动前先问使用者**）：
+   ```bash
+   MAX_ITERS=1000 MAX_ENVS=512 SAVE_INTERVAL=250 RUN_NAME=R2_smoke_1k \
+     python train_lhr.py --task=go2_amp_lhr_r2 --headless --num_envs=512 --sim_device=cuda:0
+   ```
+   看：①日志两行 `equiv_encdec=True equiv_rssm=True` ②无 NaN ③reward 不崩 ④显存峰值。
+   **注意**：T7 的 `R2_smoke/model_5.pt` 已与新 R2 不兼容（RSSM 键名变了），不要 resume，从零跑。
+2. **T8b：R2 全量 10k + 18 格 LHR/RHL 评估**（约 24 h + 评估），与 R0-LHR 比镜像 gap 与重构误差趋势；
+   这才是回答「等变有没有用」的实验，T7/T8 的等变单测只证明实现正确，**没有性能结论**。
 3. **T8c：SE-MLP actor/critic（R3 用）**，`h` 走 `F_l(h)` 不再固定；全链路等变测试 + 1k 冒烟。
+   提示：`nn.LayerNorm` 对**带符号**置换不可能等变（均值不符号不变），`Z2LayerNorm` 会直接报错。
 4. 之后 T9（R3 10k + 4 道闸门）、T10（四组消融/画图）、T11（报告/视频）。
 5. 训练登记按 §四 格式（run_id / 命令 / 预计完成 / 监控命令）；评估必须 6 项标注，R0-pilot 不得混入。
 
@@ -148,3 +152,29 @@
 - 未做：R2 全量 10k + 18 格评估（T8b）、SE-GRU/配对潜变量（T8）、`torch.compile` 与权重投影的兼容性未实测。
 - **给 T8 的关键约定**：编码器输出用「镜像交错配对」展平，使**嵌入向量上的群作用恰为相邻两维交换**；
   T8 的潜变量配对必须沿用这一约定，否则编码器等变与 RSSM 等变接不上，全链路等变测试会失败。
+
+## 八、T8 完成：SE-GRU + 配对潜变量（王，2026-11-23，**未冒烟**）
+
+- 目标（任务板 T8）：RSSM 的时序部分等变化——配对潜变量 + SE-GRU + SE prior/posterior。
+- 实现（**以 `wmp_overlay/files/` 为准**）：
+  - `dreamer/z2equiv.py`：把「纯对交换」推广为 **`Sym`（带符号置换，构造时强制校验对合）**；
+    `Z2Linear` 支持任意置换/块交换/带符号作用；新增 `Z2LayerNorm`；新增 `go2_prop_action` /
+    `go2_action_stack` / `stoch_action` / `feat_action`；`Z2ConvDecoder` 新增 `feat_act`（潜变量作用）。
+  - `dreamer/networks.py`：`RSSM(equiv=)`、`GRUCell(equiv=)`、`MLP(equiv=)`、`MultiEncoder(mlp_act=)`、
+    `MultiDecoder(feat_perm=)`；`obs_step` 透传 `sample`（原先 `sample=False` 仍会采样）。
+  - `dreamer/models.py`：`equiv_rssm` 开关；prop 动作、feat 复合作用在此装配。
+  - `rsl_rl/runners/wmp_runner.py`：`equiv_rssm` 由任务配置传入并打印。
+  - `legged_gym/envs/go2/go2_amp_lhr_r2_config.py`：**R2 = `equiv_encdec=True` + `equiv_rssm=True`**。
+- 潜变量约定（与 §七 T7 的嵌入约定对齐）：`dyn_stoch=32` 个 categorical 按 (i, i^1) **块交换**
+  （展开成 1024 维即块大小 32），`dyn_deter=512` 相邻成对，`get_feat` 1536 维用复合作用。
+- 验收（单测，CPU，float64）：
+  - 24/24 PASS：各层/块 ≤1.1e-15；prop33 作用与 `symmetry.mirror_obs(obs)[53:86]` **完全一致**；
+    `GRUCell` 1.1e-16；`img_step` 3.3e-16；`obs_step` 后验/先验 2.8e-16 / 3.3e-16；
+    对照组普通 RSSM 1.48（证明测试有区分力）。
+  - **全链路**：`encoder(F obs)` 5.6e-15 / 3 步后验 1.5e-15 / `get_feat` 5.8e-16 /
+    `decoder(feat)` 1.1e-15。
+  - T7 回归 22/22；R0/R1：无 Z2 模块、参数数 25,236,129 不变。
+- 证据：`workSpace/runs/T8/logs/`；材料包 `/home/ubuntu/B4_2025/Materials/SWAP-lite/T8/`（6 文件，SHA256SUMS OK）。
+- 报告：`Materials/SWAP-lite/T8/T8_report.md`（含 LayerNorm 的数学限制、5 个坑、给 T8b/T8c 的接口）。
+- **未做**：按使用者要求**本轮不做冒烟**；R2 10k 与 18 格评估（T8b）、SE-MLP actor/critic（T8c）。
+  **T8 只证明实现正确，没有任何性能结论。**

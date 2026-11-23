@@ -28,6 +28,7 @@ from torch import nn
 
 from . import tools
 from . import networks
+from . import z2equiv  # SWAP-lite: T8 Z2 actions for the paired latent
 
 to_np = lambda x: x.detach().cpu().numpy()
 
@@ -41,9 +42,14 @@ class WorldModel(nn.Module):
         # SWAP-lite: T7 / R2 -- Z2-equivariant depth encoder/decoder.  Off by default so
         # R0-LHR and R1 keep the exact upstream architecture; the R2 task config sets it.
         self._equiv_encdec = bool(getattr(config, "equiv_encdec", False))
+        # SWAP-lite: T8 -- paired latent + equivariant RSSM (SE-GRU, SE prior/posterior).
+        self._equiv_rssm = bool(getattr(config, "equiv_rssm", False))
+        mlp_act = None
+        if self._equiv_encdec and "prop" in obs_shape:
+            mlp_act = z2equiv.go2_prop_action(obs_shape["prop"][0])
 
         self.encoder = networks.MultiEncoder(obs_shape, **config.encoder, use_camera=use_camera,
-                                             equiv=self._equiv_encdec)
+                                             equiv=self._equiv_encdec, mlp_act=mlp_act)
         self.embed_size = self.encoder.outdim
         self.dynamics = networks.RSSM(
             config.dyn_stoch,
@@ -61,15 +67,28 @@ class WorldModel(nn.Module):
             config.num_actions,
             self.embed_size,
             config.device,
+            equiv=self._equiv_rssm,
         )
         self.heads = nn.ModuleDict()
         if config.dyn_discrete:
             feat_size = config.dyn_stoch * config.dyn_discrete + config.dyn_deter
         else:
             feat_size = config.dyn_stoch + config.dyn_deter
+        if self._equiv_rssm:
+            if config.dyn_discrete:
+                feat_act = z2equiv.feat_action(
+                    config.dyn_stoch, config.dyn_discrete, config.dyn_deter
+                )
+            else:
+                feat_act = z2equiv.Sym.concat(
+                    z2equiv.Sym.pairs(config.dyn_stoch),
+                    z2equiv.Sym.pairs(config.dyn_deter),
+                )
+        else:
+            feat_act = None
         self.heads["decoder"] = networks.MultiDecoder(
             feat_size, obs_shape, **config.decoder, use_camera=use_camera,
-            equiv=self._equiv_encdec,
+            equiv=self._equiv_encdec, feat_perm=feat_act,
         )
         self.heads["reward"] = networks.MLP(
             feat_size,

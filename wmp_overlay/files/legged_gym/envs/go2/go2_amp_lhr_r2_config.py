@@ -23,7 +23,9 @@ from legged_gym.envs.go2.go2_amp_lhr_config import GO2AMPLHRCfg, GO2AMPLHRCfgPPO
 class GO2AMPLHRR2Cfg(GO2AMPLHRCfg):
     """Same terrain/env as R0-LHR; the world model becomes Z2-equivariant."""
 
-    equiv_encdec = True  # SWAP-lite: T7 -> Z2ConvEncoder / Z2ConvDecoder
+    # SWAP-lite: R2 = equivariant world model (encoder/decoder from T7, RSSM from T8).
+    equiv_encdec = True   # T7: Z2ConvEncoder / Z2ConvDecoder depth CNN
+    equiv_rssm = True     # T8: SE-GRU + paired latent + SE prior/posterior
 
 
 class GO2AMPLHRR2CfgPPO(GO2AMPLHRCfgPPO):

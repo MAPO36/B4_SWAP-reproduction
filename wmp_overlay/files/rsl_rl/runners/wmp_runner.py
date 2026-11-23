@@ -170,8 +170,12 @@ class WMPRunner:
         # the *task* config, so a checkpoint always reloads with the architecture it was
         # trained with (R0-LHR / R1 keep False, R2 sets True).
         self.wm_config.equiv_encdec = bool(getattr(self.env.cfg, "equiv_encdec", False))
-        print('[WMPRunner] depth world model equiv_encdec=%s (R2 task config => True)'
-              % self.wm_config.equiv_encdec, flush=True)
+        # SWAP-lite: T8 -- SE-GRU / paired latent / SE prior-posterior switch, also from
+        # the task config so a checkpoint always reloads with its own architecture.
+        self.wm_config.equiv_rssm = bool(getattr(self.env.cfg, "equiv_rssm", False))
+        print('[WMPRunner] depth world model equiv_encdec=%s equiv_rssm=%s '
+              '(R2 task config => True)' % (self.wm_config.equiv_encdec,
+                                            self.wm_config.equiv_rssm), flush=True)
         # allow world model and rl env on different device
         if (self.wm_config.wm_device != 'None'):
             self.wm_config.device = self.wm_config.wm_device
