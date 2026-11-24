@@ -1,11 +1,11 @@
 # 交接状态（唯一状态源）
 
-更新时间：2026-11-23 09:50 ｜ 代码：`main`，未 push（HEAD 见 `git log`）｜ 机器：4090 空闲，无运行中训练
+更新时间：2026-11-24 19:08 ｜ 代码：`main`，未 push（HEAD 见 `git log`）｜ 机器：4090 跑 T8b 1k 冒烟
 
-**当前工作人员：空。** 王 的接力到 T8 结束；T8 之后由后续同学接手（使用者 2026-11-23 确认）。
+**当前工作人员：承（2026-11-24 19:08 起）。** 王 的接力到 T8 结束；T8b 由承继续。
 
-**当前阶段：T8 完成（R2 等变链路代码齐备，未冒烟）。**
-**下一步：T8b —— R2 的 1k 冒烟 → 10k → 18 格评估，命令见 §四。**
+**当前阶段：T8b 进行中（R2 1k 冒烟已启动，run=R2_smoke_1k）；T8c 代码 + 单测已完成，待 100-iter 冒烟。**
+**下一步：等 1k 冒烟完成（~2 h）→ 检查四件事 → 经使用者确认后 10k。**
 
 ---
 
@@ -89,7 +89,9 @@ TASK=go2_amp_lhr_r2 CONDITION=R2 LOAD_RUN=R2 CKPT_ITER=10000 TAG=r2 \
 > 会装配出普通 WMP，`strict=True` 直接报键名不匹配；若有人为了「跑通」改成 `strict=False`，Z2 权重保持随机初始化，
 > 结果是假的。`TASK` 默认值是 `go2_amp_lhr`，R0/R1 的老命令行为不变。
 
-**4) 之后**：T8c（SE-MLP actor/critic，代码未写）→ T9（R3 10k + 四道闸门）→ T10（四组表/图）→ T11（报告/视频）。
+**4) 之后**：T8c（SE-MLP actor/critic，代码已写，单测 16/16 PASS；100-iter 冒烟待 1k 结束后跑）→ T9（R3 10k + 四道闸门）→ T10（四组表/图）→ T11（报告/视频）。
+
+**T8c 代码位置**：`wmp_overlay/files/rsl_rl/modules/actor_critic_wmp_se.py`、`wmp_overlay/files/legged_gym/envs/go2/go2_amp_lhr_r3_config.py`；测试 `workSpace/tools/t8c/test_z2policy.py`（16 项 PASS，float64/100 组随机输入）。
 
 ---
 

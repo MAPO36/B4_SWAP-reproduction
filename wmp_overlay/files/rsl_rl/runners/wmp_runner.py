@@ -42,6 +42,7 @@ import torch
 
 from rsl_rl.algorithms import AMPPPO, PPO
 from rsl_rl.modules import ActorCritic, ActorCriticWMP, ActorCriticRecurrent
+from rsl_rl.modules.actor_critic_wmp_se import ActorCriticWMPSE
 from rsl_rl.env import VecEnv
 from rsl_rl.algorithms.amp_discriminator import AMPDiscriminator
 from rsl_rl.datasets.motion_loader import AMPLoader
@@ -95,7 +96,12 @@ class WMPRunner:
                                               weight_decay=self.depth_predictor_cfg["weight_decay"])
 
         self.history_dim = history_length * (self.env.num_obs - self.env.privileged_dim - self.env.height_dim-3) #exclude command
-        actor_critic = ActorCriticWMP(num_actor_obs=num_actor_obs,
+        policy_cls = (ActorCriticWMPSE
+                      if bool(getattr(self.env.cfg, "equiv_policy", False))
+                      else ActorCriticWMP)
+        print("[WMPRunner] policy=%s equiv_policy=%s" % (
+            policy_cls.__name__, bool(getattr(self.env.cfg, "equiv_policy", False))), flush=True)
+        actor_critic = policy_cls(num_actor_obs=num_actor_obs,
                                           num_critic_obs=num_critic_obs,
                                           num_actions=self.env.num_actions,
                                           height_dim=self.env.height_dim,
@@ -581,12 +587,26 @@ class WMPRunner:
             'depth_predictor': self.depth_predictor.state_dict(),
             # 'discriminator_state_dict': self.alg.discriminator.state_dict(),
             # 'amp_normalizer': self.alg.amp_normalizer,
+            'policy_class': type(self.alg.actor_critic).__name__,
             'iter': self.current_learning_iteration,
             'infos': infos,
         }, path)
 
     def load(self, path, load_optimizer=True, load_wm_optimizer = False):
         loaded_dict = torch.load(path, map_location=self.device)
+        expected_policy = type(self.alg.actor_critic).__name__
+        loaded_policy = loaded_dict.get('policy_class')
+        if loaded_policy is None:
+            # legacy checkpoints have no marker; infer from the state-dict keys
+            sd = loaded_dict.get('model_state_dict', {})
+            loaded_policy = ('ActorCriticWMPSE'
+                             if any(k.startswith('history_encoder.0.linear.') for k in sd)
+                             else 'ActorCriticWMP')
+        if loaded_policy is not None and loaded_policy != expected_policy:
+            raise RuntimeError(
+                'checkpoint policy_class=%s but this task expects %s; '
+                'R3 must not load an R0/R1/R2 actor-critic (and vice versa)'
+                % (loaded_policy, expected_policy))
         self.alg.actor_critic.load_state_dict(loaded_dict['model_state_dict'], strict=False)
         self._world_model.load_state_dict(loaded_dict['world_model_dict'], strict=False)
         if(load_wm_optimizer):
