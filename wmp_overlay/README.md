@@ -14,7 +14,9 @@
 
 1. 在 `WMP/` 里改文件、跑通。
 2. 把改过的文件复制到 `wmp_overlay/files/<相同相对路径>`。
-3. 运行 `bash wmp_overlay/apply.sh` 验证 overlay 能还原。
+3. 运行 `bash wmp_overlay/apply.sh` 验证 overlay 能还原；如果 WMP 已经应用过 overlay
+   （`git -C WMP status` 显示 `M`），默认会拒绝，改用 `bash wmp_overlay/apply.sh --force`。
+   `--force` 只会重置“被 `files/` 覆盖的 tracked 文件”，其他本地改动仍然报错。
 4. 只提交 `wmp_overlay/`，不要提交 `WMP/`。
 
 ## 注意

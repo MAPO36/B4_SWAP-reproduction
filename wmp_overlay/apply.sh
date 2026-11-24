@@ -6,8 +6,27 @@ SWAP_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 WMP_DIR="$SWAP_ROOT/WMP"
 WMP_COMMIT="$(tr -d '[:space:]' < "$SCRIPT_DIR/WMP_COMMIT")"
 
-if [[ "${1:-}" == "--ref" ]]; then
-  REF="${2:?usage: apply.sh [--ref <tag>]}"
+FORCE=0
+REF=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --ref)
+      REF="${2:?usage: apply.sh [--ref <tag>] [--force]}"
+      shift 2
+      ;;
+    --force)
+      FORCE=1
+      shift
+      ;;
+    *)
+      echo "[apply] ERROR: unknown argument: $1" >&2
+      echo "usage: apply.sh [--ref <tag>] [--force]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ -n "$REF" ]]; then
   echo "[apply] restoring wmp_overlay/ from $REF"
   git -C "$SWAP_ROOT" checkout "$REF" -- wmp_overlay/
 fi
@@ -25,10 +44,29 @@ if [[ -d "$WMP_DIR/.git" ]]; then
   git -C "$WMP_DIR" fetch --tags origin || true
 
   if [[ -n "$(git -C "$WMP_DIR" status --porcelain --untracked-files=no)" ]]; then
-    echo "[apply] ERROR: WMP has tracked local changes." >&2
-    echo "[apply] Move them to wmp_overlay/files/ before applying." >&2
-    git -C "$WMP_DIR" status --short >&2
-    exit 1
+    if [[ "$FORCE" == "1" ]]; then
+      mapfile -t CHANGED < <(git -C "$WMP_DIR" status --porcelain --untracked-files=no | awk '{print $2}')
+      mapfile -t OVERLAY < <(cd "$SCRIPT_DIR/files" && find . -type f -printf '%P\n' | sort)
+      BAD=()
+      for path in "${CHANGED[@]}"; do
+        if ! printf '%s\n' "${OVERLAY[@]}" | grep -qxF "$path"; then
+          BAD+=("$path")
+        fi
+      done
+      if (( ${#BAD[@]} > 0 )); then
+        echo "[apply] ERROR: --force only resets tracked files covered by wmp_overlay/files/." >&2
+        echo "[apply] These tracked changes are NOT in the overlay:" >&2
+        printf '  %s\n' "${BAD[@]}" >&2
+        exit 1
+      fi
+      echo "[apply] --force: resetting ${#CHANGED[@]} overlay-covered tracked files"
+      git -C "$WMP_DIR" checkout -- .
+    else
+      echo "[apply] ERROR: WMP has tracked local changes." >&2
+      echo "[apply] Move them to wmp_overlay/files/ before applying, or use --force." >&2
+      git -C "$WMP_DIR" status --short >&2
+      exit 1
+    fi
   fi
 
   echo "[apply] checking out $WMP_COMMIT"
