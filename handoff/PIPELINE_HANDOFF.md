@@ -4,13 +4,14 @@
 - 当前工作人员：承
 - Pipeline PID：`/tmp/pipeline_to_t10.pid`（17338）
 - 状态源：`workSpace/runs/pipeline_to_t10_status.json`
+- Heartbeat（每 5 分钟）：`workSpace/runs/pipeline_heartbeat.json`，PID 35159
 - 总日志：`workSpace/runs/pipeline_to_t10.log`
 
 ## 当前阶段
 
 - T8b 1k：PASS（7/7，VRAM 17660 MiB，`model_1000.pt`）
 - T8c 5/100-iter + 6 视频：PASS
-- **R2 10k：运行中**（PID 31107，`R2_10k_20261124-215219.log`，当前 84/10000，ETA 约 16.5 h）
+- **R2 10k：运行中**（PID 31107，`R2_10k_20261124-215219.log`，当前 107/10000，ETA 约 16.4 h）
 - 后续：R2 18 格 → R3 10k → R3 18 格 → T10
 
 ## 如果 pipeline 进程挂了
