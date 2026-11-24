@@ -1,11 +1,11 @@
 # 交接状态（唯一状态源）
 
-更新时间：2026-11-24 19:49 ｜ 代码：`main`，未 push（HEAD 见 `git log`）｜ 机器：4090 跑 T8b 1k，T10 串行 pipeline 已排好
+更新时间：2026-11-24 21:53 ｜ 代码：`main`，未 push（HEAD 见 `git log`）｜ 机器：4090 跑 R2 10k（T8b）
 
 **当前工作人员：承（2026-11-24 19:08 起）。** 王 的接力到 T8 结束；T8b 由承继续。
 
-**当前阶段：T8b 1k 运行中（~292/1000）；T8c 代码 + 18/18 单测 PASS；T10 串行 pipeline 已启动（PID 17338）。**
-**下一步：1k 完成 → 自动 R3 5/100 → R2 10k → R2 18 格 → R3 10k → R3 18 格 → T10；状态见 `workSpace/runs/pipeline_to_t10_status.json`。**
+**当前阶段：T8b R2 10k 运行中（~4/10000，ETA ~17.9 h）；T8c 5/100-iter + 6 视频 PASS；T10 pipeline 在 R2 10k。**
+**下一步：R2 10k 完成 → R2 18 格 → R3 10k → R3 18 格 → T10；状态见 `workSpace/runs/pipeline_to_t10_status.json`，10k 日志 `workSpace/runs/R2/logs/R2_10k_20261124-215219.log`。**
 
 ---
 
