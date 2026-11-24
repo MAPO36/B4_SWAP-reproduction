@@ -191,6 +191,23 @@ def main():
     check("backward reaches SE parameters", len(grads) > 0 and gnorm > 0.0,
           "params_with_grad=%d grad_l1=%.3e" % (len(grads), gnorm))
 
+    # float32 is what the GPU trainer actually uses; catch NaNs/overflow early.
+    model32 = build(ActorCriticWMPSE).float()
+    model32.train()
+    model32.zero_grad()
+    obs32 = torch.randn(8, 285, dtype=torch.float32)
+    hist32 = torch.randn(8, 210, dtype=torch.float32)
+    wm32 = torch.randn(8, 512, dtype=torch.float32)
+    mu32 = model32.act_inference(obs32, hist32, wm32)
+    v32 = model32.evaluate(obs32, wm32)
+    loss32 = mu32.square().mean() + v32.square().mean()
+    loss32.backward()
+    finite32 = all(torch.isfinite(x).all().item() for x in (mu32, v32, loss32))
+    finite_grads = all(torch.isfinite(p.grad).all().item()
+                       for p in model32.parameters() if p.grad is not None)
+    check("float32 forward/backward finite", finite32 and finite_grads,
+          "mu=%.3e v=%.3e loss=%.3e" % (mu32.abs().max(), v32.abs().max(), loss32))
+
     print("\n%d checks, %d failed" % (CHECKS[0], CHECKS[0] - CHECKS[1]))
     if CHECKS[0] != CHECKS[1]:
         raise SystemExit(1)
