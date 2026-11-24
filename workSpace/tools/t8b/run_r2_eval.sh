@@ -23,8 +23,14 @@ TASK=go2_amp_lhr_r2 CONDITION=R2 LOAD_RUN=R2 CKPT_ITER=10000 TAG=r2 \
   RUNROOT="$RUNROOT" RUN="$RUNROOT" \
   bash workSpace/tools/stage3/run_eval_cells_only.sh
 
+set +e
 TASK=go2_amp_lhr_r2 CONDITION=R2 LOAD_RUN=R2 CKPT_ITER=10000 TAG=r2 \
   RUNROOT="$RUNROOT" RUN="$RUNROOT" \
   bash workSpace/tools/stage3/run_videos_for_condition.sh
+VRC=$?
+set -e
+if [[ $VRC -ne 0 ]]; then
+  echo "[r2-eval] WARN: video rc=$VRC (eval cells succeeded; continuing)" >&2
+fi
 
 echo "[r2-eval] DONE: $RUNROOT/eval_r2_summary and $RUNROOT/videos_r2"
