@@ -81,6 +81,33 @@ def latest(pattern):
     return hits[-1]
 
 
+def pass_json(path):
+    try:
+        return json.loads(Path(path).read_text()).get("status") == "PASS"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def pid_alive_file(path):
+    try:
+        pid = int(Path(path).read_text().strip())
+        return Path("/proc/%d" % pid).exists()
+    except (OSError, ValueError):
+        return False
+
+
+def gifs_ready(dirpath, n=6):
+    return len(list(Path(dirpath).glob("*.gif"))) >= n
+
+
+def table_ready(path):
+    p = Path(path)
+    if not p.is_file():
+        return False
+    text = p.read_text()
+    return "pending" not in text
+
+
 def validate(log_path, vram_path, ckpt_dir, expect, every, out, policy=None):
     cmd = [sys.executable, "workSpace/tools/t8b/validate_smoke.py",
            "--log", str(log_path), "--vram", str(vram_path),
@@ -96,8 +123,11 @@ def validate(log_path, vram_path, ckpt_dir, expect, every, out, policy=None):
 
 
 def r3_smoke(iters):
-    run(["bash", "workSpace/tools/t8c/run_r3_smoke.sh", str(iters)], check=True)
     out = ROOT / ("workSpace/runs/T8c/R3_smoke%d_validation.json" % iters)
+    if pass_json(out):
+        log("R3 %d-iter smoke already PASS; skip" % iters)
+        return
+    run(["bash", "workSpace/tools/t8c/run_r3_smoke.sh", str(iters)], check=True)
     data = json.loads(out.read_text())
     if data.get("status") != "PASS":
         raise RuntimeError("R3 smoke %d validation failed" % iters)
@@ -105,6 +135,10 @@ def r3_smoke(iters):
 
 
 def r3_video():
+    gifdir = ROOT / "workSpace/runs/T8c/videos_r3_smoke100"
+    if gifs_ready(gifdir):
+        log("R3 100-iter videos already 6/6; skip")
+        return
     env = os.environ.copy()
     env.update({
         "TASK": "go2_amp_lhr_r3",
@@ -122,55 +156,87 @@ def r3_video():
 
 
 def r2_10k():
-    env = os.environ.copy()
-    env["CONFIRM"] = "YES"
-    run(["bash", "workSpace/tools/t8b/run_r2_10k.sh"], env=env, check=True)
-    wait_pid_file("/tmp/R2_10k.pid", "R2 10k")
-    kill_pid_file("/tmp/R2_vram_monitor.pid")
+    out = ROOT / "workSpace/runs/R2/R2_10k_validation.json"
+    ckpt = ROOT / "WMP/logs/go2_lhr_example/R2/model_10000.pt"
+    if pass_json(out) and ckpt.is_file():
+        log("R2 10k already PASS; skip")
+        return
+    if pid_alive_file("/tmp/R2_10k.pid"):
+        log("R2 10k already running; wait")
+        wait_pid_file("/tmp/R2_10k.pid", "R2 10k")
+        kill_pid_file("/tmp/R2_vram_monitor.pid")
+    elif not ckpt.is_file():
+        env = os.environ.copy()
+        env["CONFIRM"] = "YES"
+        run(["bash", "workSpace/tools/t8b/run_r2_10k.sh"], env=env, check=True)
+        wait_pid_file("/tmp/R2_10k.pid", "R2 10k")
+        kill_pid_file("/tmp/R2_vram_monitor.pid")
+    else:
+        log("R2 10k checkpoint exists; validate only")
     log_path = latest("workSpace/runs/R2/logs/R2_10k_*.log")
     vram_path = latest("workSpace/runs/R2/logs/vram_R2_10k_*.csv")
-    validate(log_path, vram_path, "WMP/logs/go2_lhr_example/R2", 10000, 500,
-             ROOT / "workSpace/runs/R2/R2_10k_validation.json")
+    validate(log_path, vram_path, "WMP/logs/go2_lhr_example/R2", 10000, 500, out)
 
 
 def r2_eval():
+    summary = ROOT / "workSpace/runs/R2/eval_r2_summary/overall.csv"
+    if summary.is_file():
+        log("R2 eval summary exists; skip")
+        return
     run(["bash", "workSpace/tools/t8b/run_r2_eval.sh"], check=True)
-    if not (ROOT / "workSpace/runs/R2/eval_r2_summary/overall.csv").is_file():
+    if not summary.is_file():
         raise RuntimeError("R2 eval summary missing")
 
 
 def r3_10k():
-    env = os.environ.copy()
-    env["CONFIRM"] = "YES"
-    run(["bash", "workSpace/tools/t9/run_r3_10k.sh"], env=env, check=True)
-    wait_pid_file("/tmp/R3_10k.pid", "R3 10k")
-    kill_pid_file("/tmp/R3_vram_monitor.pid")
+    out = ROOT / "workSpace/runs/R3/R3_10k_validation.json"
+    ckpt = ROOT / "WMP/logs/go2_lhr_example/R3/model_10000.pt"
+    if pass_json(out) and ckpt.is_file():
+        log("R3 10k already PASS; skip")
+        return
+    if pid_alive_file("/tmp/R3_10k.pid"):
+        log("R3 10k already running; wait")
+        wait_pid_file("/tmp/R3_10k.pid", "R3 10k")
+        kill_pid_file("/tmp/R3_vram_monitor.pid")
+    elif not ckpt.is_file():
+        env = os.environ.copy()
+        env["CONFIRM"] = "YES"
+        run(["bash", "workSpace/tools/t9/run_r3_10k.sh"], env=env, check=True)
+        wait_pid_file("/tmp/R3_10k.pid", "R3 10k")
+        kill_pid_file("/tmp/R3_vram_monitor.pid")
+    else:
+        log("R3 10k checkpoint exists; validate only")
     log_path = latest("workSpace/runs/R3/logs/R3_10k_*.log")
     vram_path = latest("workSpace/runs/R3/logs/vram_R3_10k_*.csv")
-    validate(log_path, vram_path, "WMP/logs/go2_lhr_example/R3", 10000, 500,
-             ROOT / "workSpace/runs/R3/R3_10k_validation.json",
+    validate(log_path, vram_path, "WMP/logs/go2_lhr_example/R3", 10000, 500, out,
              policy="ActorCriticWMPSE")
 
 
 def r3_eval():
+    summary = ROOT / "workSpace/runs/R3/eval_r3_summary/overall.csv"
+    if summary.is_file():
+        log("R3 eval summary exists; skip")
+        return
     run(["bash", "workSpace/tools/t9/run_r3_eval.sh"], check=True)
-    if not (ROOT / "workSpace/runs/R3/eval_r3_summary/overall.csv").is_file():
+    if not summary.is_file():
         raise RuntimeError("R3 eval summary missing")
 
 
 def t10():
     out = ROOT / "workSpace/runs/T10"
-    run([sys.executable, "workSpace/tools/t10/make_four_group_table.py",
-         "--run", "R0=workSpace/runs/R0_LHR",
-         "--run", "R1=workSpace/runs/R1",
-         "--run", "R2=workSpace/runs/R2",
-         "--run", "R3=workSpace/runs/R3",
-         "--out", str(out)], check=True)
     table = out / "four_group_table.csv"
+    if not table_ready(table):
+        run([sys.executable, "workSpace/tools/t10/make_four_group_table.py",
+             "--run", "R0=workSpace/runs/R0_LHR",
+             "--run", "R1=workSpace/runs/R1",
+             "--run", "R2=workSpace/runs/R2",
+             "--run", "R3=workSpace/runs/R3",
+             "--out", str(out)], check=True)
+    else:
+        log("T10 table already has no pending; skip generation")
     if not table.is_file():
         raise RuntimeError("T10 table missing")
-    text = table.read_text()
-    if "R2,pending" in text or "R3,pending" in text:
+    if "pending" in table.read_text():
         raise RuntimeError("T10 table still has pending R2/R3")
     dst = ROOT / "Materials/SWAP-lite/T10"
     dst.mkdir(parents=True, exist_ok=True)
@@ -179,6 +245,11 @@ def t10():
                  "four_group_lhr_rhl.png", "four_group_mirror_gap.png"):
         if (out / name).is_file():
             shutil.copy2(out / name, dst / name)
+    draft = dst / "T10_report_draft.md"
+    if draft.is_file():
+        run([sys.executable, "workSpace/tools/t10/finalize_t10.py",
+             "--table", str(table), "--draft", str(draft),
+             "--out", str(dst / "T10_report.md")], check=True)
     log("T10 materials -> %s" % dst)
 
 
@@ -187,12 +258,17 @@ def main():
         log("DRY_RUN: 1k -> R3 5 -> R3 100 -> R3 video -> R2 10k -> R2 eval -> R3 10k -> R3 eval -> T10")
         return 0
 
-    write_status("waiting_1k", "waiting for R2 1k pid")
-    wait_pid_file("/tmp/R2_smoke_1k.pid", "R2 1k")
-    log_path = latest("workSpace/runs/T8b/logs/R2_smoke_1k_*.log")
-    vram_path = latest("workSpace/runs/T8b/logs/vram_R2_smoke_1k_*.csv")
-    validate(log_path, vram_path, "WMP/logs/go2_lhr_example/R2_smoke_1k", 1000, 250,
-             ROOT / "workSpace/runs/T8b/R2_1k_validation_pipeline.json")
+    out1k = ROOT / "workSpace/runs/T8b/R2_1k_validation_pipeline.json"
+    if pass_json(out1k):
+        log("R2 1k already PASS; skip")
+    else:
+        write_status("waiting_1k", "waiting for R2 1k pid")
+        if pid_alive_file("/tmp/R2_smoke_1k.pid"):
+            wait_pid_file("/tmp/R2_smoke_1k.pid", "R2 1k")
+        log_path = latest("workSpace/runs/T8b/logs/R2_smoke_1k_*.log")
+        vram_path = latest("workSpace/runs/T8b/logs/vram_R2_smoke_1k_*.csv")
+        validate(log_path, vram_path, "WMP/logs/go2_lhr_example/R2_smoke_1k", 1000, 250,
+                 out1k)
 
     write_status("r3_5", "R3 5-iter preflight")
     r3_smoke(5)
