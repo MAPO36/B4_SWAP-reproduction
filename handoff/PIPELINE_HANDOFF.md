@@ -1,6 +1,6 @@
 # T10 pipeline 交接 / 恢复说明
 
-- 更新时间：2026-11-24 22:10
+- 更新时间：2026-11-25 14:41
 - 当前工作人员：承
 - Pipeline PID：`/tmp/pipeline_to_t10.pid`（17338）
 - 状态源：`workSpace/runs/pipeline_to_t10_status.json`
@@ -11,7 +11,7 @@
 
 - T8b 1k：PASS（7/7，VRAM 17660 MiB，`model_1000.pt`）
 - T8c 5/100-iter + 6 视频：PASS
-- **R2 10k：运行中**（PID 31107，`R2_10k_20261124-215219.log`，当前 107/10000，ETA 约 16.4 h）
+- **R2 10k：运行中**（PID 31107，`R2_10k_20261124-215219.log`，当前 6779/10000，ETA 约 5.2 h）
 - 后续：R2 18 格 → R3 10k → R3 18 格 → T10
 
 ## 如果 pipeline 进程挂了
