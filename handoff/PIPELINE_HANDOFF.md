@@ -1,51 +1,51 @@
-# T10 pipeline 交接 / 恢复说明
+# T10 交接（已改为逐阶段，不再自动编排）
 
-- 更新时间：2026-11-25 14:41
+- 更新时间：2026-11-25 20:10
 - 当前工作人员：承
-- Pipeline PID：`/tmp/pipeline_to_t10.pid`（17338）
-- 状态源：`workSpace/runs/pipeline_to_t10_status.json`
-- Heartbeat（每 5 分钟）：`workSpace/runs/pipeline_heartbeat.json`，PID 35159
-- 总日志：`workSpace/runs/pipeline_to_t10.log`
+- **2026-11-25 20:10：使用者要求按指导书逐阶段开发，不要直接冲到 T10。已停止 `run_to_t10.py`（PID 17338），保留 R2 10k 训练（PID 31107）。**
+- **不要重新启动 `run_to_t10.py`。** 下面按任务卡逐段执行。
 
-## 当前阶段
+## 当前状态
 
-- T8b 1k：PASS（7/7，VRAM 17660 MiB，`model_1000.pt`）
+- T8b 1k：PASS（7/7，VRAM 17660 MiB）
 - T8c 5/100-iter + 6 视频：PASS
-- **R2 10k：运行中**（PID 31107，`R2_10k_20261124-215219.log`，当前 6779/10000，ETA 约 5.2 h）
-- 后续：R2 18 格 → R3 10k → R3 18 格 → T10
+- **R2 10k：运行中**（PID 31107，`R2_10k_20261124-215219.log`，约 9000/10000，ETA ~1.5 h）
+- R2 10k 验收、R2 18 格、R3 10k、R3 18 格、T10：未开始
 
-## 如果 pipeline 进程挂了
+## 下一步（按顺序，每段完成后向使用者复述并确认）
 
-`run_to_t10.py` 已改成可恢复/幂等：
+1. 等 R2 10k 结束，检查 `model_10000.pt` 与 PASS 行：
+   ```bash
+   python3 workSpace/tools/t8b/validate_smoke.py      --log workSpace/runs/R2/logs/R2_10k_*.log      --vram workSpace/runs/R2/logs/vram_R2_10k_*.csv      --ckpt-dir WMP/logs/go2_lhr_example/R2      --expect-iters 10000 --checkpoint-every 500      --out workSpace/runs/R2/R2_10k_validation.json
+   ```
+2. 向使用者确认后再跑 R2 18 格 + 视频：
+   ```bash
+   bash workSpace/tools/t8b/run_r2_eval.sh
+   ```
+3. 向使用者确认后再跑 R3 10k：
+   ```bash
+   CONFIRM=YES bash workSpace/tools/t9/run_r3_10k.sh
+   ```
+4. R3 10k 验收通过后，再确认 R3 18 格：
+   ```bash
+   bash workSpace/tools/t9/run_r3_eval.sh
+   ```
+5. 四组数据齐全后再做 T10：
+   ```bash
+   python workSpace/tools/t10/make_four_group_table.py      --run R0=workSpace/runs/R0_LHR --run R1=workSpace/runs/R1      --run R2=workSpace/runs/R2 --run R3=workSpace/runs/R3      --out workSpace/runs/T10
+   python workSpace/tools/t10/finalize_t10.py      --table workSpace/runs/T10/four_group_table.csv      --draft ../Materials/SWAP-lite/T10/T10_report_draft.md      --out ../Materials/SWAP-lite/T10/T10_report.md
+   ```
 
-```bash
-cd ~/B4_2025/SWAP
-source ~/miniconda3/etc/profile.d/conda.sh && conda activate wmp
-export LD_LIBRARY_PATH="$CONDA_PREFIX/lib:${LD_LIBRARY_PATH:-}"
-nohup python workSpace/tools/t10/run_to_t10.py   > workSpace/runs/pipeline_to_t10.log 2>&1 &
-echo $! > /tmp/pipeline_to_t10.pid
-```
-
-恢复逻辑：
-- 1k / R3 5 / R3 100 已有 PASS JSON → 跳过；
-- R2/R3 10k：PID 还活着就等待；`model_10000.pt` 已存在则只做验收，不重训；
-- R2/R3 18 格：`eval_*_summary/overall.csv` 已存在则跳过；
-- T10：表已无 pending 则跳过生成，并调用 `finalize_t10.py` 写最终报告。
-
-## 停止
-
-```bash
-kill $(cat /tmp/pipeline_to_t10.pid)   # 停编排
-kill $(cat /tmp/R2_10k.pid)            # 停当前 R2 10k
-kill $(cat /tmp/R3_10k.pid)            # 如 R3 10k 在跑
-```
-
-## 监控
+## 监控 / 停止
 
 ```bash
-cat workSpace/runs/pipeline_to_t10_status.json
-tail -f workSpace/runs/pipeline_to_t10.log
+cat workSpace/runs/pipeline_heartbeat.json   # 只读心跳
 tail -f workSpace/runs/R2/logs/R2_10k_*.log
+kill $(cat /tmp/R2_10k.pid)                  # 仅在需要时停当前训练
 ```
 
-定时检查：09:00（R2 10k 进度）、16:00（R2 10k 完成/评估）。
+## 注意
+
+- 10k 级训练前必须让使用者确认。
+- 同一时间只允许一个 GPU 训练。
+- 不再自动串联到 T10；T10 只在 R2/R3 评估完成后手动收口。
