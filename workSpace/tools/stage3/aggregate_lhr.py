@@ -333,7 +333,7 @@ def main():
     videos = sorted(glob.glob(os.path.join(run_dir, "videos", "*.gif")))
     manifest = {
         "run_id": os.path.basename(run_dir),
-        "stage": "3 (T1b + T3): R0-LHR retrain + LHR/RHL evaluation",
+        "stage": "3 (T1b + T3): %s LHR/RHL evaluation" % args.condition,
         "condition": args.condition,
         "commit": git_short(args.repo),
         "command": {
@@ -386,7 +386,7 @@ def main():
             out.append("| " + " | ".join(str(r.get(c, "")) for c in cols) + " |")
         return "\n".join(out)
 
-    lines = ["# Stage-3 R0-LHR: LHR / RHL evaluation aggregate", ""]
+    lines = ["# %s: LHR / RHL evaluation aggregate" % args.condition, ""]
     lines.append("- run dir: `%s`" % run_dir)
     lines.append("- condition: **%s**; 18 cells = 3 families x 3 levels x 2 directions; 200 trials/cell" % args.condition)
     lines.append("- generated: %s; commit: `%s`" % (manifest["generated_at"], manifest["commit"]))

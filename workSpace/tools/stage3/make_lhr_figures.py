@@ -13,6 +13,7 @@ Produces <RUN_DIR>/figures/:
 """
 import argparse
 import csv
+import json
 import os
 
 import numpy as np
@@ -31,6 +32,10 @@ def main():
     ap.add_argument("--eval-subdir", default="eval")
     args = ap.parse_args()
     run_dir = os.path.abspath(args.run_dir)
+    cond = "R0-LHR"
+    _checks = os.path.join(run_dir, "checks.json")
+    if os.path.isfile(_checks):
+        cond = json.load(open(_checks)).get("condition", cond)
     fig_dir = os.path.join(run_dir, "figures")
     os.makedirs(fig_dir, exist_ok=True)
 
@@ -81,7 +86,7 @@ def main():
         ax.grid(True, axis="y", alpha=0.3)
         ax.legend(loc="lower left", fontsize=8)
     axes[0].set_ylabel("success rate [%] (200 trials/cell)")
-    fig.suptitle("R0-LHR: LHR (training distribution) vs RHL (mirror, OOD) success rate")
+    fig.suptitle("%s: LHR (training distribution) vs RHL (mirror, OOD) success rate" % cond)
     fig.tight_layout()
     fig.savefig(os.path.join(fig_dir, "fig_lhr_rhl_by_family.png"), dpi=110)
     plt.close(fig)
@@ -101,7 +106,7 @@ def main():
         ax.set_xticks(range(len(pairs)))
         ax.set_xticklabels(labels, rotation=30, ha="right")
         ax.set_ylabel("mirror gap = LHR - RHL [pp]")
-        ax.set_title("R0-LHR mirror gap per cell (positive = mirrored terrain is worse)")
+        ax.set_title("%s mirror gap per cell (positive = mirrored terrain is worse)" % cond)
         ax.grid(True, axis="y", alpha=0.3)
         fig.tight_layout()
         fig.savefig(os.path.join(fig_dir, "fig_mirror_gap.png"), dpi=110)
@@ -123,7 +128,7 @@ def main():
         ax.set_xticklabels(["level %s" % r["level"] for r in by_level])
         ax.set_ylim(0, 108)
         ax.set_ylabel("mean success rate [%]")
-        ax.set_title("R0-LHR: LHR vs RHL by difficulty level")
+        ax.set_title("%s: LHR vs RHL by difficulty level" % cond)
         ax.grid(True, axis="y", alpha=0.3)
         ax.legend()
         fig.tight_layout()
@@ -143,7 +148,7 @@ def main():
             ax.plot(its[k - 1:], ma, color="tab:red", label="moving average (%d)" % k)
         ax.set_xlabel("iteration")
         ax.set_ylabel("mean reward")
-        ax.set_title("R0-LHR training curve (task go2_amp_lhr, fixed 10 deg LHR)")
+        ax.set_title("%s training curve (fixed 10 deg LHR)" % cond)
         ax.grid(True, alpha=0.3)
         ax.legend()
         fig.tight_layout()
