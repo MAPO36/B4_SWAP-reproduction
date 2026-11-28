@@ -14,7 +14,10 @@ __pycache__/
 *.mp4
 
 # reference PDFs (keep markdown and migration scripts in git)
-/reference/*.pdf
+/reference/
 
 # old work logs: keep on disk for USB backup, do not track
-/workSpace/go2walker工作速查（非必要不看）/
+/workSpace/
+/handoff/
+/AGENTS.md
+/CLAUDE.md
